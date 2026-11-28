@@ -10,8 +10,10 @@ import type {
   SeasonDetail,
   TvDetail,
 } from '../../domain/content.js';
+import type { DiscoverQuery } from '../../domain/discover.js';
 import { cached } from '../../lib/api-cache.js';
 import { tmdbGet } from './client.js';
+import { discoverParams, todayInTurkey } from './discover.js';
 import {
   toMovieDetail,
   toMovieSummary,
@@ -180,6 +182,37 @@ export function getPopularTv(page: number): Promise<Paginated<ContentSummary>> {
       totalPages: raw.total_pages,
       totalResults: raw.total_results,
       results: raw.results.map((item) => toTvSummary(item, { withOverview: true })),
+    };
+  });
+}
+
+/** TMDB en fazla 500 sayfa verir; daha ilerisi istek hatasıdır. */
+const MAX_PAGES = 500;
+
+/**
+ * Keşfet: süzgeçli ve sıralı film ya da dizi listesi. Anahtar TMDB'ye giden parametrelerden
+ * kurulur; "en yeni" sıralaması bugünün tarihini taşıdığı için önbelleği her gün yenilenir.
+ */
+export function discoverTitles(query: DiscoverQuery): Promise<Paginated<ContentSummary>> {
+  const params = discoverParams(query, todayInTurkey());
+  const cacheKey = key('discover', query.type, new URLSearchParams(params).toString());
+
+  return cached(cacheKey, { ttl: 6 * HOUR }, async () => {
+    if (query.type === 'movie') {
+      const raw = await tmdbGet('/discover/movie', paginatedSchema(movieItemSchema), params);
+      return {
+        page: raw.page,
+        totalPages: Math.min(raw.total_pages, MAX_PAGES),
+        totalResults: raw.total_results,
+        results: raw.results.map((item) => toMovieSummary(item)),
+      };
+    }
+    const raw = await tmdbGet('/discover/tv', paginatedSchema(tvItemSchema), params);
+    return {
+      page: raw.page,
+      totalPages: Math.min(raw.total_pages, MAX_PAGES),
+      totalResults: raw.total_results,
+      results: raw.results.map((item) => toTvSummary(item)),
     };
   });
 }

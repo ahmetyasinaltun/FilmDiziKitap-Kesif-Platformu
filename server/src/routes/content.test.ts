@@ -14,6 +14,7 @@ vi.mock('../providers/tmdb/index.js', () => ({
   getTrending: vi.fn(),
   getNowPlaying: vi.fn(),
   getPopularTv: vi.fn(),
+  discoverTitles: vi.fn(),
 }));
 vi.mock('../providers/omdb/index.js', () => ({ getExternalRatings: vi.fn() }));
 vi.mock('../providers/openlibrary/index.js', () => ({
@@ -176,6 +177,75 @@ describe('GET /api/search', () => {
 
     expect(res.status).toBe(200);
     expect(tmdb.searchTmdb).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/discover/filters', () => {
+  it('panel seçeneklerini Türkçe adları ve adresteki kısa adlarıyla, CDN önbelleğiyle döner', async () => {
+    const res = await request(app).get('/api/discover/filters');
+
+    expect(res.status).toBe(200);
+    expect(res.headers['cache-control']).toContain('s-maxage=86400');
+    expect(res.body.genres.movie).toContainEqual({ slug: 'bilim-kurgu', name: 'Bilim Kurgu' });
+    expect(res.body.genres.tv).toContainEqual({
+      slug: 'aksiyon-macera',
+      name: 'Aksiyon ve Macera',
+    });
+    expect(res.body.providers).toContainEqual({ slug: 'disney-plus', name: 'Disney+' });
+  });
+});
+
+describe('GET /api/discover/titles', () => {
+  it('süzgeçsiz istek popüler filmleri ister', async () => {
+    vi.mocked(tmdb.discoverTitles).mockResolvedValue(emptyPage);
+
+    const res = await request(app).get('/api/discover/titles');
+
+    expect(res.status).toBe(200);
+    expect(res.headers['cache-control']).toContain('s-maxage=3600');
+    expect(tmdb.discoverTitles).toHaveBeenCalledWith({
+      type: 'movie',
+      sort: 'popular',
+      page: 1,
+      genres: [],
+      providers: [],
+      local: false,
+      from: null,
+      to: null,
+    });
+  });
+
+  it('virgüllü listeleri, yerli süzgecini ve yıl aralığını çözümler', async () => {
+    vi.mocked(tmdb.discoverTitles).mockResolvedValue(emptyPage);
+
+    await request(app).get(
+      '/api/discover/titles?type=tv&genres=dram,suc&providers=netflix,hbo-max&local=true&from=2010&to=2020&sort=rating&page=2',
+    );
+
+    expect(tmdb.discoverTitles).toHaveBeenCalledWith({
+      type: 'tv',
+      sort: 'rating',
+      page: 2,
+      genres: ['dram', 'suc'],
+      providers: ['netflix', 'hbo-max'],
+      local: true,
+      from: 2010,
+      to: 2020,
+    });
+  });
+
+  it('o türe ait olmayan türü, bilinmeyen platformu ve ters yıl aralığını Türkçe mesajla reddeder', async () => {
+    const res = await request(app).get(
+      '/api/discover/titles?type=tv&genres=gerilim&providers=exxen&from=2020&to=2010',
+    );
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.fields).toEqual({
+      genres: ['Geçersiz tür: gerilim'],
+      providers: ['Geçersiz platform: exxen'],
+      from: ['Başlangıç yılı bitiş yılından sonra olamaz.'],
+    });
+    expect(tmdb.discoverTitles).not.toHaveBeenCalled();
   });
 });
 
