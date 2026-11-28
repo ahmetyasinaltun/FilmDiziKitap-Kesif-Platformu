@@ -10,7 +10,7 @@ import {
   type PersonSummary,
   type SearchResult,
 } from '../../lib/content';
-import { formatCount, formatRating } from '../../lib/format';
+import { formatCount, formatTmdbRating } from '../../lib/format';
 import { departmentLabel } from '../../lib/labels';
 import { tmdbImage, tmdbSrcSet } from '../../lib/tmdb-image';
 import { useTrending } from '../discover/use-discover';
@@ -127,7 +127,7 @@ function TopResult({ item }: { item: ContentSummary }) {
   const details = [
     item.type === 'movie' ? 'Film' : 'Dizi',
     item.year,
-    item.rating != null ? formatRating(item.rating) : null,
+    item.rating != null ? formatTmdbRating(item.rating) : null,
   ]
     .filter((part) => part !== null)
     .join(' · ');
