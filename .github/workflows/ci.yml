@@ -25,8 +25,9 @@ jobs:
       - run: npm ci
 
       # Çalışma anında kullanılan paketlerde yüksek ya da kritik açık varsa CI kırmızıya döner.
-      # Geliştirme araçları canlıya girmediği için taramaya katılmaz.
-      - run: npm audit --omit=dev --audit-level=high
+      # Geliştirme araçları canlıya girmediği için taramaya katılmaz. Gerekçeli muafiyetler ve
+      # kaldırılma koşulları betiğin içinde; eskiyen muafiyet de CI'ı düşürür.
+      - run: node scripts/check-audit.mjs
 
       - run: npm run format:check
       - run: npm run lint
