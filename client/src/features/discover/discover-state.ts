@@ -109,6 +109,66 @@ export function toggle(values: string[], value: string, on: boolean): string[] {
   return on ? unique([...values, value]) : values.filter((item) => item !== value);
 }
 
+/** Tek bir süzgeç: paneldeki "son seçim" önerisi bunu adıyla gösterip kaldırır. */
+export type FilterRef =
+  { kind: 'genre' | 'provider'; slug: string } | { kind: 'local' } | { kind: 'years' };
+
+/** İki durum arasında yeni eklenen süzgeç; kaldırma ya da değişiklik yoksa null. */
+export function addedFilter(prev: DiscoverState, next: DiscoverState): FilterRef | null {
+  const genre = next.genres.find((slug) => !prev.genres.includes(slug));
+  if (genre) return { kind: 'genre', slug: genre };
+  const provider = next.providers.find((slug) => !prev.providers.includes(slug));
+  if (provider) return { kind: 'provider', slug: provider };
+  if (next.local && !prev.local) return { kind: 'local' };
+  const yearsChanged = next.from !== prev.from || next.to !== prev.to;
+  if (yearsChanged && (next.from !== null || next.to !== null)) return { kind: 'years' };
+  return null;
+}
+
+export function hasFilter(state: DiscoverState, ref: FilterRef): boolean {
+  switch (ref.kind) {
+    case 'genre':
+      return state.genres.includes(ref.slug);
+    case 'provider':
+      return state.providers.includes(ref.slug);
+    case 'local':
+      return state.local;
+    case 'years':
+      return state.from !== null || state.to !== null;
+  }
+}
+
+export function removeFilter(state: DiscoverState, ref: FilterRef): DiscoverState {
+  switch (ref.kind) {
+    case 'genre':
+      return { ...state, genres: state.genres.filter((slug) => slug !== ref.slug) };
+    case 'provider':
+      return { ...state, providers: state.providers.filter((slug) => slug !== ref.slug) };
+    case 'local':
+      return { ...state, local: false };
+    case 'years':
+      return { ...state, from: null, to: null };
+  }
+}
+
+/** Süzgecin ekrandaki adı: "Gerilim", "Netflix", "Yerli yapım", "1990–2020". */
+export function filterLabel(
+  state: DiscoverState,
+  ref: FilterRef,
+  filters: DiscoverFilters,
+): string {
+  switch (ref.kind) {
+    case 'genre':
+      return filters.genres[state.type].find((genre) => genre.slug === ref.slug)?.name ?? ref.slug;
+    case 'provider':
+      return filters.providers.find((provider) => provider.slug === ref.slug)?.name ?? ref.slug;
+    case 'local':
+      return 'Yerli yapım';
+    case 'years':
+      return yearLabel(state.from, state.to) ?? '';
+  }
+}
+
 /** "1990–2020", "1990 ve sonrası", "2020 ve öncesi" */
 export function yearLabel(from: number | null, to: number | null): string | null {
   if (from !== null && to !== null) return from === to ? String(from) : `${from}–${to}`;

@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { ChevronDownIcon } from '../../components/icons';
 import type { DiscoverFilters, DiscoverOption } from '../../lib/content';
 import { MIN_YEAR, toggle, type DiscoverState } from './discover-state';
 
@@ -105,10 +106,7 @@ function LocalSwitch({ checked, onChange }: { checked: boolean; onChange: (on: b
   );
 }
 
-const selectClass =
-  'h-11 w-full cursor-pointer border-b-2 border-light/40 bg-transparent px-1 text-base text-light focus-visible:border-film';
-
-/** Gerçek `select`: telefonda işletim sisteminin seçicisi açılır, uzun yıl listesi rahat kayar. */
+/** Aralık ters dönmesin: başlangıç bitişi geçerse bitiş de oraya gelir, tersi de öyle. */
 function YearRange({
   from,
   to,
@@ -118,62 +116,70 @@ function YearRange({
   to: number | null;
   onChange: (from: number | null, to: number | null) => void;
 }) {
-  const id = useId();
-  const latest = new Date().getFullYear() + 1;
-  const years = Array.from({ length: latest - MIN_YEAR + 1 }, (_, index) => latest - index);
-  const parse = (value: string) => (value ? Number(value) : null);
-
   return (
     <fieldset>
       <legend className={legendClass}>Yıl</legend>
       <div className="flex items-end gap-3">
-        <div className="flex-1">
-          <label htmlFor={`${id}-from`} className="text-sm text-light-dim">
-            Başlangıç
-          </label>
-          <select
-            id={`${id}-from`}
-            value={from ?? ''}
-            onChange={(event) => {
-              const next = parse(event.target.value);
-              // Aralık ters dönmesin: başlangıç bitişi geçerse bitiş de oraya gelir.
-              onChange(next, next !== null && to !== null && next > to ? next : to);
-            }}
-            className={selectClass}
-          >
-            <option value="">Tümü</option>
-            {years.map((year) => (
-              <option key={year} value={year}>
-                {year}
-              </option>
-            ))}
-          </select>
-        </div>
+        <YearSelect
+          label="Başlangıç"
+          value={from}
+          onChange={(next) => onChange(next, next !== null && to !== null && next > to ? next : to)}
+        />
         <span aria-hidden="true" className="pb-2.5 text-light-dim">
           –
         </span>
-        <div className="flex-1">
-          <label htmlFor={`${id}-to`} className="text-sm text-light-dim">
-            Bitiş
-          </label>
-          <select
-            id={`${id}-to`}
-            value={to ?? ''}
-            onChange={(event) => {
-              const next = parse(event.target.value);
-              onChange(from !== null && next !== null && next < from ? next : from, next);
-            }}
-            className={selectClass}
-          >
-            <option value="">Tümü</option>
-            {years.map((year) => (
-              <option key={year} value={year}>
-                {year}
-              </option>
-            ))}
-          </select>
-        </div>
+        <YearSelect
+          label="Bitiş"
+          value={to}
+          onChange={(next) =>
+            onChange(from !== null && next !== null && next < from ? next : from, next)
+          }
+        />
       </div>
     </fieldset>
+  );
+}
+
+/**
+ * Gerçek `select`: telefonda işletim sisteminin seçicisi açılır, uzun yıl listesi rahat kayar.
+ * Tarayıcının kendi oku yerine Sırala'daki çizilmiş ok: aynı yüzeyde iki ayrı ok olmasın.
+ */
+function YearSelect({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number | null;
+  onChange: (year: number | null) => void;
+}) {
+  const id = useId();
+  const latest = new Date().getFullYear() + 1;
+  const years = Array.from({ length: latest - MIN_YEAR + 1 }, (_, index) => latest - index);
+
+  return (
+    <div className="flex-1">
+      <label htmlFor={id} className="text-sm text-light-dim">
+        {label}
+      </label>
+      <div className="relative">
+        <select
+          id={id}
+          value={value ?? ''}
+          onChange={(event) => onChange(event.target.value ? Number(event.target.value) : null)}
+          className="h-11 w-full cursor-pointer appearance-none border-b-2 border-light/40 bg-transparent pl-1 pr-7 text-base text-light focus-visible:border-film"
+        >
+          <option value="">Tümü</option>
+          {years.map((year) => (
+            <option key={year} value={year}>
+              {year}
+            </option>
+          ))}
+        </select>
+        <span className="pointer-events-none absolute inset-y-0 right-1 flex items-center text-light-dim">
+          <ChevronDownIcon />
+        </span>
+      </div>
+    </div>
   );
 }

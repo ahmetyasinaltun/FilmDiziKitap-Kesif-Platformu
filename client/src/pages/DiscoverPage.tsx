@@ -170,6 +170,8 @@ export function DiscoverPage({ type }: { type: DiscoverType }) {
           </div>
 
           <div className="mt-4">
+            {/* Telefonda soldaki "Süzgeçler" başlığı gizli; kart adları (h3) başlıksız kalmasın. */}
+            <h2 className="sr-only">Sonuçlar</h2>
             {titles.isPending ? (
               <div aria-hidden="true" className={grid}>
                 {Array.from({ length: SKELETON_COUNT }, (_, index) => (
@@ -185,7 +187,9 @@ export function DiscoverPage({ type }: { type: DiscoverType }) {
               <div className="py-8">
                 <p className="text-lg">Bu süzgeçlerle {noun.one} bulunamadı.</p>
                 <p className="mt-1 text-light-dim">
-                  Bir süzgeci kaldırmayı ya da yılı genişletmeyi dene.
+                  {state.from !== null || state.to !== null
+                    ? 'Bir süzgeci kaldırmayı ya da yıl aralığını genişletmeyi dene.'
+                    : 'Bir süzgeci kaldırmayı dene.'}
                 </p>
                 <button
                   type="button"
