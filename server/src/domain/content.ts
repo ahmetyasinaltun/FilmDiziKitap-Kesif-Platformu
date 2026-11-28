@@ -15,10 +15,18 @@ export interface ContentSummary {
   type: MediaType;
   /** Sağlayıcıdaki kimlik: TMDB id'si ("27205") veya Open Library eser kimliği ("OL1168083W") */
   id: string;
-  /** Kitaplarda Türkçe baskının adı (varsa) */
+  /**
+   * Gösterilen ad. Film ve dizide orijinal ad Latin alfabesiyle yazılmışsa o ("The Shawshank
+   * Redemption"), değilse Türkçe ad ("기생충" yerine "Parazit"). Kitaplarda Türkçe baskının adı.
+   */
   title: string;
-  /** Sadece başlıktan farklıysa dolu (kitaplarda eserin özgün adı, örn. "Nineteen Eighty-Four") */
+  /**
+   * Sadece başlıktan farklıysa dolu: film ve dizide okunamayan alfabedeki orijinal ad ("기생충"),
+   * kitaplarda eserin özgün adı ("Nineteen Eighty-Four")
+   */
   originalTitle: string | null;
+  /** Sadece film ve dizi: gösterilen ad orijinal adsa ve Türkçe adı farklıysa Türkçe adı */
+  localTitle?: string | null;
   /** Kitaplarda ilk yayın yılı */
   year: number | null;
   poster: string | null;

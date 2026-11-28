@@ -3,6 +3,7 @@ import {
   mapWatchProviders,
   pickTrailer,
   ratingOf,
+  titleNames,
   toMovieDetail,
   toMovieSummary,
   toPersonDetail,
@@ -25,6 +26,45 @@ const video = (overrides: Record<string, unknown>) => ({
   iso_639_1: 'en',
   published_at: '2020-01-01T00:00:00Z',
   ...overrides,
+});
+
+describe('titleNames', () => {
+  it('Latin alfabesindeki orijinal adı gösterir, Türkçe adı ayrıca tutar', () => {
+    expect(titleNames('Esaretin Bedeli', 'The Shawshank Redemption')).toEqual({
+      title: 'The Shawshank Redemption',
+      originalTitle: null,
+      localTitle: 'Esaretin Bedeli',
+    });
+  });
+
+  it('aksanlı Latin harflerini, rakam ve noktalamayı da Latin sayar', () => {
+    expect(titleNames('Amélie', "Le Fabuleux Destin d'Amélie Poulain").title).toBe(
+      "Le Fabuleux Destin d'Amélie Poulain",
+    );
+    expect(titleNames('Yedi', 'Se7en').title).toBe('Se7en');
+  });
+
+  it('okunamayan alfabede Türkçe adı gösterir, orijinali ayrıca tutar', () => {
+    expect(titleNames('Parazit', '기생충')).toEqual({
+      title: 'Parazit',
+      originalTitle: '기생충',
+      localTitle: null,
+    });
+    expect(titleNames('Ruhların Kaçışı', '千と千尋の神隠し').title).toBe('Ruhların Kaçışı');
+    expect(titleNames('Savaş ve Barış', 'Война и мир').title).toBe('Savaş ve Barış');
+  });
+
+  it('Türk yapımında ya da orijinal ad yoksa tek ad kalır', () => {
+    expect(titleNames('Kış Uykusu', 'Kış Uykusu')).toEqual({
+      title: 'Kış Uykusu',
+      originalTitle: null,
+      localTitle: null,
+    });
+    expect(titleNames('Yıldızlararası', null)).toMatchObject({
+      title: 'Yıldızlararası',
+      localTitle: null,
+    });
+  });
 });
 
 describe('toMovieSummary', () => {
@@ -155,10 +195,12 @@ describe('toMovieDetail', () => {
   });
   const movie = toMovieDetail(raw);
 
-  it('boş metinleri null yapar, farklıysa orijinal adı tutar', () => {
+  it('boş metinleri null yapar; orijinal adı gösterir, Türkçe adı ayrıca tutar', () => {
     expect(movie.overview).toBeNull();
     expect(movie.tagline).toBeNull();
-    expect(movie.originalTitle).toBe('Inception');
+    expect(movie.title).toBe('Inception');
+    expect(movie.localTitle).toBe('Başlangıç');
+    expect(movie.originalTitle).toBeNull();
     expect(movie.year).toBe(2010);
   });
 

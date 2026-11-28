@@ -49,8 +49,22 @@ export function ratingOf(average: number, votes: number): number | null {
   return votes > 0 ? Math.round(average * 10) / 10 : null;
 }
 
-function originalIfDifferent(title: string, original: string | null): string | null {
-  return original && original !== title ? original : null;
+/** Latin alfabesi (aksanlılar dahil); rakam, noktalama ve boşluk her alfabede ortak sayılır. */
+const LATIN_TEXT = /^[\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]+$/u;
+
+/**
+ * Hangi ad gösterilir: orijinal ad Latin alfabesiyle yazılmışsa o (Türkçe çeviri adlar çoğu
+ * zaman yapımın bilinen adından uzak: "Esaretin Bedeli" / "The Shawshank Redemption"), değilse
+ * Türkçe ad (ziyaretçi "기생충"u okuyamaz, "Parazit"i okur). Türkçe ad aramada bulunmaya devam
+ * eder; detay sayfası onu başlığın altında gösterir.
+ */
+export function titleNames(localized: string, original: string | null) {
+  const title = original && LATIN_TEXT.test(original) ? original : localized;
+  return {
+    title,
+    originalTitle: original && original !== title ? original : null,
+    localTitle: localized !== title ? localized : null,
+  };
 }
 
 type SummaryOptions = { withOverview?: boolean; withBackdrop?: boolean };
@@ -62,8 +76,7 @@ export function toMovieSummary(
   return {
     type: 'movie',
     id: String(item.id),
-    title: item.title,
-    originalTitle: originalIfDifferent(item.title, item.original_title),
+    ...titleNames(item.title, item.original_title),
     year: yearOf(item.release_date),
     poster: item.poster_path,
     overview: options.withOverview ? item.overview : null,
@@ -79,8 +92,7 @@ export function toTvSummary(
   return {
     type: 'tv',
     id: String(item.id),
-    title: item.name,
-    originalTitle: originalIfDifferent(item.name, item.original_name),
+    ...titleNames(item.name, item.original_name),
     year: yearOf(item.first_air_date),
     poster: item.poster_path,
     overview: options.withOverview ? item.overview : null,
