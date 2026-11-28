@@ -111,7 +111,7 @@ describe('Keşfet', () => {
     expect(await screen.findByText('53 film')).toBeInTheDocument();
   });
 
-  it('seçim sonuç bırakmıyorsa uygulama düğmesi kilitlenir ve ne yapılacağını söyler', async () => {
+  it('seçim sonuç bırakmıyorsa düğme kilitlenir, son seçimi adıyla gösterip tek dokunuşla kaldırır', async () => {
     mockDiscover();
     const user = userEvent.setup();
     renderApp(routes, '/kesfet');
@@ -123,9 +123,19 @@ describe('Keşfet', () => {
     await user.click(within(panel).getByRole('checkbox', { name: 'MUBI' }));
 
     expect(await within(panel).findByRole('button', { name: 'Sonuç yok' })).toBeDisabled();
-    expect(
-      within(panel).getByText('Bu seçimle film yok. Bir süzgeci kaldırmayı dene.'),
-    ).toBeInTheDocument();
+    expect(within(panel).getByRole('status')).toHaveTextContent(
+      'Bu seçimle film yok. Son seçim: MUBI',
+    );
+
+    await user.click(within(panel).getByRole('button', { name: 'MUBI süzgecini kaldır' }));
+
+    expect(within(panel).getByRole('checkbox', { name: 'MUBI' })).not.toBeChecked();
+    expect(within(panel).getByRole('checkbox', { name: 'Belgesel' })).toBeChecked();
+    // Odak yeniden sayım biterken düğmeye gelir; eski "Sonuç yok" okunmamalı.
+    expect(document.activeElement).toHaveAccessibleName('Sayılıyor…');
+    const apply = await within(panel).findByRole('button', { name: '120 filmi göster' });
+    expect(apply).toBeEnabled();
+    expect(apply).toHaveFocus();
   });
 
   it('Escape paneli seçimleri uygulamadan kapatır', async () => {

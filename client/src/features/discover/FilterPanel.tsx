@@ -1,11 +1,22 @@
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
-import { filmButton } from '../../components/button-styles';
+import { flushSync } from 'react-dom';
+import { filmButton, smallQuietButton } from '../../components/button-styles';
 import { CloseIcon } from '../../components/icons';
 import { QueryError } from '../../components/QueryError';
 import type { DiscoverFilters } from '../../lib/content';
 import { formatInteger } from '../../lib/format';
 import { useModal } from '../../lib/use-modal';
-import { clearFilters, filterCount, TYPE_NOUNS, type DiscoverState } from './discover-state';
+import {
+  addedFilter,
+  clearFilters,
+  filterCount,
+  filterLabel,
+  hasFilter,
+  removeFilter,
+  TYPE_NOUNS,
+  type DiscoverState,
+  type FilterRef,
+} from './discover-state';
 import { FilterFields } from './FilterFields';
 import { useDiscoverTitles } from './use-discover';
 
@@ -45,21 +56,39 @@ export function FilterPanel({
     return () => clearTimeout(timer);
   }, [draft, counted]);
 
+  // Sonuç kalmazsa önerilecek süzgeç: en son eklenen.
+  const [lastAdded, setLastAdded] = useState<FilterRef | null>(null);
+  const change = (next: DiscoverState) => {
+    const added = addedFilter(draft, next);
+    if (added) setLastAdded(added);
+    setDraft(next);
+  };
+
   const count = useDiscoverTitles(counted);
   const root = useRef<HTMLDivElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
+  const applyButton = useRef<HTMLButtonElement>(null);
   useModal(root, closeButton, returnFocus, onClose);
   const headingId = useId();
 
   const noun = TYPE_NOUNS[draft.type];
+  // Sayım sürerken eski sayı soluk durur: sayı seçimin sonucu değil, bir öncekinin.
   const settled = counted === draft && !count.isPlaceholderData;
   const total = count.data?.pages[0]?.totalResults;
-  const empty = settled && total === 0;
+  const zero = total === 0;
+  const locked = zero && settled;
+  const suggestion =
+    locked && filters && lastAdded && hasFilter(draft, lastAdded) ? lastAdded : null;
+  const suggestionLabel = suggestion && filters ? filterLabel(draft, suggestion, filters) : '';
+  // Eski sayı sıfırken yeniden sayılıyorsa "Sonuç yok" yalan olurdu (örn. "Kaldır"dan hemen
+  // sonra odak bu düğmeye gelir, ekran okuyucu onu okur).
   const label =
     total === undefined
       ? 'Sonuçları göster'
-      : empty
-        ? 'Sonuç yok'
+      : zero
+        ? settled
+          ? 'Sonuç yok'
+          : 'Sayılıyor…'
         : `${formatInteger(total)} ${noun.accusative} göster`;
 
   return (
@@ -99,7 +128,7 @@ export function FilterPanel({
 
         <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-6 pt-2">
           {filters ? (
-            <FilterFields state={draft} filters={filters} onChange={setDraft} />
+            <FilterFields state={draft} filters={filters} onChange={change} />
           ) : filtersError ? (
             <QueryError message={filtersError} onRetry={onRetryFilters} />
           ) : (
@@ -115,19 +144,51 @@ export function FilterPanel({
         </div>
 
         <div className="border-t border-line px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
-          {empty && (
-            <p role="status" className="mb-2 text-sm text-light-dim">
-              Bu seçimle {noun.one} yok. Bir süzgeci kaldırmayı dene.
-            </p>
+          {locked && (
+            <div role="status" className="mb-3 flex items-center justify-between gap-3">
+              {suggestion ? (
+                <>
+                  {/* Ad dinamik: Türkçe ek almasın diye "Son seçim: …" kalıbı. */}
+                  <p className="text-sm text-light-dim">
+                    Bu seçimle {noun.one} yok. Son seçim:{' '}
+                    <span className="font-medium text-light">{suggestionLabel}</span>
+                  </p>
+                  <button
+                    type="button"
+                    aria-label={`${suggestionLabel} süzgecini kaldır`}
+                    onClick={() => {
+                      // Önce çizilsin: ana düğmenin kilidi kalkmadan odak ona gidemez, bu düğme
+                      // de kaybolacağı için odak boşa düşerdi.
+                      flushSync(() => setDraft(removeFilter(draft, suggestion)));
+                      applyButton.current?.focus();
+                    }}
+                    className={`${smallQuietButton} shrink-0`}
+                  >
+                    Kaldır
+                  </button>
+                </>
+              ) : (
+                <p className="text-sm text-light-dim">
+                  Bu seçimle {noun.one} yok. Bir süzgeci kaldırmayı dene.
+                </p>
+              )}
+            </div>
           )}
           <button
+            ref={applyButton}
             type="button"
-            disabled={empty}
+            disabled={locked}
             aria-busy={!settled}
             onClick={() => onApply(draft)}
             className={`${filmButton} w-full`}
           >
-            {label}
+            <span
+              className={`transition-opacity duration-150 ease-out motion-reduce:transition-none ${
+                settled ? '' : 'opacity-60'
+              }`}
+            >
+              {label}
+            </span>
           </button>
         </div>
       </div>

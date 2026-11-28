@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { DiscoverFilters } from '../../lib/content';
 import {
+  addedFilter,
   apiParams,
   filterCount,
+  filterLabel,
+  hasFilter,
   readState,
+  removeFilter,
   switchType,
   writeParams,
   yearLabel,
@@ -77,6 +81,24 @@ describe('Keşfet durumu ve adres', () => {
       providers: ['netflix'],
       sort: 'new',
     });
+  });
+
+  it('yeni eklenen süzgeci bulur, adını yazar ve kaldırır', () => {
+    const before = read('tur=dram');
+    const after = read('tur=dram&platform=netflix');
+    const added = addedFilter(before, after);
+
+    expect(added).toEqual({ kind: 'provider', slug: 'netflix' });
+    expect(hasFilter(after, added!)).toBe(true);
+    expect(filterLabel(after, added!, filters)).toBe('Netflix');
+    expect(removeFilter(after, added!)).toEqual(before);
+
+    // Kaldırma ve yıl temizleme "eklenen" sayılmaz.
+    expect(addedFilter(after, before)).toBeNull();
+    expect(addedFilter(read('yil=1990-'), read(''))).toBeNull();
+    const years = addedFilter(read(''), read('yil=1990-2000'));
+    expect(years).toEqual({ kind: 'years' });
+    expect(filterLabel(read('yil=1990-2000'), years!, filters)).toBe('1990–2000');
   });
 
   it('yıl aralığını Türkçe yazar', () => {
