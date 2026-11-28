@@ -35,3 +35,8 @@ export function yearIn(text: string | null): number | null {
 
 /** 1200817 → "1,2 Mn" */
 export const formatCount = (value: number) => compactFormat.format(value);
+
+const integerFormat = new Intl.NumberFormat('tr-TR');
+
+/** 20001 → "20.001". Kesin sayının önemli olduğu yerde (sonuç sayısı) kısaltılmaz. */
+export const formatInteger = (value: number) => integerFormat.format(value);
