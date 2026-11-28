@@ -101,7 +101,7 @@ export function WhereToWatch({
         Nerede izlenir
       </h2>
       <div className="mt-4 space-y-4">
-        {inTheaters && <p className="font-medium">Türkiye'de sinemalarda</p>}
+        {inTheaters && <p className="font-medium">Sinemalarda</p>}
         {watch ? (
           <>
             <ProviderGroup label="Abonelikle" providers={watch.stream} />
@@ -121,7 +121,7 @@ export function WhereToWatch({
             </p>
           </>
         ) : (
-          !inTheaters && <p className="text-light-dim">Türkiye'de platform bilgisi yok.</p>
+          !inTheaters && <p className="text-light-dim">Platform bilgisi yok.</p>
         )}
       </div>
     </section>

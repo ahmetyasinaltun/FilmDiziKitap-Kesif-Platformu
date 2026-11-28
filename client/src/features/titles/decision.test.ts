@@ -45,16 +45,16 @@ describe('whereLine', () => {
   it('abonelik platformlarını önce yazar', () => {
     expect(
       whereLine(watch({ stream: [provider('TV+')], rent: [provider('Amazon Video')] }), true),
-    ).toBe("Türkiye'de: TV+");
+    ).toBe('TV+');
   });
 
   it('fazla platformu sayıyla kısaltır', () => {
     const stream = ['A', 'B', 'C', 'D', 'E'].map((name, i) => provider(name, i));
-    expect(whereLine(watch({ stream }), false)).toBe("Türkiye'de: A, B, C ve 2 platform daha");
+    expect(whereLine(watch({ stream }), false)).toBe('A, B, C ve 2 platform daha');
   });
 
   it('platformda değilse sinemada, kiralıkta, satışta olduğunu söyler', () => {
-    expect(whereLine(null, true)).toBe("Türkiye'de sinemalarda");
+    expect(whereLine(null, true)).toBe('Sinemalarda');
     expect(whereLine(watch({ rent: [provider('Amazon Video')] }), false)).toBe(
       'Kiralık: Amazon Video',
     );
@@ -64,6 +64,6 @@ describe('whereLine', () => {
   });
 
   it('veri yoksa bunu açıkça söyler', () => {
-    expect(whereLine(null, false)).toBe("Türkiye'de platform bilgisi yok");
+    expect(whereLine(null, false)).toBe('Platform bilgisi yok');
   });
 });

@@ -26,16 +26,17 @@ export function scoreLine(title: Pick<TitleDetail, 'externalRatings' | 'rating'>
 }
 
 /**
- * "Nerede?" sorusunun tek satırlık cevabı. Yer adlarına ek gelmesin diye ("Max'te", "TV+'da")
- * iki nokta kalıbı kullanılıyor: platform adları dinamik, Türkçe ek uyumu otomatik kurulamaz.
+ * "Nerede?" sorusunun tek satırlık cevabı. Abonelik platformları yalnız adlarıyla yazılır
+ * ("Netflix, Disney Plus"): veri zaten Türkiye'nin, bunu her seferinde söylemek kalabalık.
+ * Kiralık ve satılıkta iki nokta kalıbı kalır; platform adları dinamik, ek getirilemez.
  */
 export function whereLine(watch: WatchProviders | null, inTheaters: boolean): string {
   const included = watch ? [...watch.stream, ...watch.free] : [];
-  if (included.length > 0) return `Türkiye'de: ${providerList(names(included))}`;
-  if (inTheaters) return "Türkiye'de sinemalarda";
+  if (included.length > 0) return providerList(names(included));
+  if (inTheaters) return 'Sinemalarda';
   if (watch && watch.rent.length > 0) return `Kiralık: ${providerList(names(watch.rent))}`;
   if (watch && watch.buy.length > 0) return `Satın alınabilir: ${providerList(names(watch.buy))}`;
-  return "Türkiye'de platform bilgisi yok";
+  return 'Platform bilgisi yok';
 }
 
 /** "2019 · 133 dk · 16+ · Komedi, Gerilim, Dram" */
