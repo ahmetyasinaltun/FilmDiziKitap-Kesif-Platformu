@@ -11,6 +11,12 @@ const compactFormat = new Intl.NumberFormat('tr-TR', {
 /** 8.5 → "8,5" */
 export const formatRating = (value: number) => ratingFormat.format(value);
 
+/**
+ * 8.5 → "TMDB 8,5". Film ve dizi listelerindeki puan TMDB'nindir ve kaynağı her yerde yazılır:
+ * aynı sitede IMDb puanı da göründüğü için çıplak bir "8,5" hangisi olduğunu söylemez.
+ */
+export const formatTmdbRating = (value: number) => `TMDB ${formatRating(value)}`;
+
 const dateFormat = new Intl.DateTimeFormat('tr-TR', {
   day: 'numeric',
   month: 'long',

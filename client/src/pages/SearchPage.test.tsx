@@ -49,6 +49,20 @@ describe('arama', () => {
     expect(new Set(searched)).toEqual(new Set(['nolan']));
   });
 
+  it('karttaki puanın TMDB puanı olduğunu yazar', async () => {
+    mockApi({
+      'GET /search': ({ query }) => ({
+        body: page(query.get('type') === 'titles' ? [interstellar] : []),
+      }),
+    });
+    renderApp(routes, '/arama?q=nolan');
+
+    const section = await screen.findByRole('region', { name: 'Film ve diziler' });
+    expect(
+      within(section).getByRole('link', { name: nameOf('Yıldızlararası Film · 2014 · TMDB 8,5') }),
+    ).toBeInTheDocument();
+  });
+
   it('sonuç yoksa bunu söyler', async () => {
     mockApi({ 'GET /search': { body: page([]) } });
     renderApp(routes, '/arama?q=zzxyq');

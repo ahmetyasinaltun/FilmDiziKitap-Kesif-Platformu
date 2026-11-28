@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { formatCount, formatDate, formatRating, yearIn } from './format';
+import { formatCount, formatDate, formatRating, formatTmdbRating, yearIn } from './format';
 
 describe('sayı biçimleri', () => {
   it('puanları Türkçe ondalıkla ve tek basamakla yazar', () => {
     expect(formatRating(8.5)).toBe('8,5');
     expect(formatRating(8)).toBe('8,0');
+  });
+
+  it('TMDB puanını kaynağıyla yazar', () => {
+    expect(formatTmdbRating(8.46)).toBe('TMDB 8,5');
   });
 
   it('tarihi Türkçe ay adıyla ve kaymadan yazar', () => {

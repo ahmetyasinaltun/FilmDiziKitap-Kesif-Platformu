@@ -1,5 +1,5 @@
 import type { TitleDetail, WatchProviders } from '../../lib/content';
-import { formatRating } from '../../lib/format';
+import { formatRating, formatTmdbRating } from '../../lib/format';
 
 /** Altyazıda en fazla bu kadar platform yazılır; tamamı detay sayfasında. */
 const MAX_PROVIDERS = 3;
@@ -22,7 +22,7 @@ export function scoreLine(title: Pick<TitleDetail, 'externalRatings' | 'rating'>
   ].filter((score) => score !== null);
 
   if (scores.length > 0) return scores.join(' · ');
-  return title.rating != null ? `TMDB ${formatRating(title.rating)}` : null;
+  return title.rating != null ? formatTmdbRating(title.rating) : null;
 }
 
 /**

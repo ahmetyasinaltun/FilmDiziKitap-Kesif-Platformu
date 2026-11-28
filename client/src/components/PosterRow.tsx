@@ -2,7 +2,7 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { useId, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { contentPath, type ContentSummary } from '../lib/content';
-import { formatRating } from '../lib/format';
+import { formatTmdbRating } from '../lib/format';
 import { softHyphenate } from '../lib/hyphenate';
 import { posterSources, tmdbImage, tmdbSrcSet } from '../lib/tmdb-image';
 import { QueryError } from './QueryError';
@@ -19,15 +19,59 @@ type CardItem = Pick<
   'type' | 'id' | 'title' | 'year' | 'poster' | 'authorNames' | 'rating'
 >;
 
-function detailLine(item: CardItem, showType: boolean) {
-  if (item.type === 'book') return item.authorNames?.join(', ') ?? item.year;
+/** Film ve dizi künyesi: ["Film", "2014", "TMDB 8,5"]. Kitabın puanı TMDB'nin değildir, buraya girmez. */
+function titleFacts(item: CardItem, showType: boolean): string[] {
   return [
     showType ? TYPE_LABELS[item.type] : null,
-    item.year,
-    item.rating != null ? formatRating(item.rating) : null,
-  ]
-    .filter((part) => part !== null)
-    .join(' · ');
+    item.year != null ? String(item.year) : null,
+    item.rating != null ? formatTmdbRating(item.rating) : null,
+  ].filter((part) => part !== null);
+}
+
+const bookLine = (item: CardItem) => item.authorNames?.join(', ') ?? item.year;
+
+function detailLine(item: CardItem, showType: boolean) {
+  return item.type === 'book' ? bookLine(item) : titleFacts(item, showType).join(' · ');
+}
+
+const factClass = 'text-sm text-light-dim';
+
+/**
+ * Künye satırı, önce parçaların arasından kırılır. Telefondaki üç sütunluk ızgarada
+ * "Film · 2014 · TMDB 8,5" tek satıra sığmaz; satır kısaltılsaydı kesilen kısım puan olurdu.
+ * Dar kartta puan bütün olarak alt satıra iner. Tek bir parça bile sığmıyorsa (iki kat yazı
+ * boyunda) parça kendi içinde kırılır, yine kesilmez.
+ *
+ * Ayraç her parçanın başında durur ve satır, ayraç genişliği kadar sola taşar. Kutunun taşanı
+ * kestiği için her satırın ilk ayracı görünmez: "Film · 2014" / "TMDB 8,5". Ekran okuyucu bu
+ * düzeni değil, tek parça metni okur. Kutu `relative`: gizli metin konumunu kutudan alır;
+ * almasaydı kaydırılan afiş satırının dışına çıkıp sayfayı yana taşırırdı (ölçüldü).
+ */
+function FactLine({ parts }: { parts: string[] }) {
+  if (parts.length === 0) return null;
+
+  return (
+    <p className={`relative overflow-hidden ${factClass}`}>
+      <span className="sr-only">{parts.join(' · ')}</span>
+      <span aria-hidden="true" className="-ml-[0.9em] flex flex-wrap">
+        {parts.map((part) => (
+          <span key={part} className="relative pl-[0.9em] wrap-anywhere">
+            <span className="absolute left-0 w-[0.9em] text-center">·</span>
+            {part}
+          </span>
+        ))}
+      </span>
+    </p>
+  );
+}
+
+function CardFacts({ item, showType, note }: { item: CardItem; showType: boolean; note?: string }) {
+  // Kütüphane notu ve kitabın yazarları serbest uzunlukta; tek satırda kalır, sığmazsa kısalır.
+  if (note !== undefined || item.type === 'book') {
+    const text = note ?? bookLine(item);
+    return text ? <p className={`line-clamp-1 ${factClass}`}>{text}</p> : null;
+  }
+  return <FactLine parts={titleFacts(item, showType)} />;
 }
 
 /**
@@ -68,8 +112,6 @@ interface PosterCardProps {
 }
 
 export function PosterCard({ item, showType = false, note }: PosterCardProps) {
-  const details = note ?? detailLine(item, showType);
-
   return (
     <Link to={contentPath(item.type, item.id)} className="group block">
       <CoverFrame title={item.title}>
@@ -87,7 +129,7 @@ export function PosterCard({ item, showType = false, note }: PosterCardProps) {
       <h3 className="mt-2 line-clamp-2 font-medium leading-snug hyphens-auto break-words">
         {softHyphenate(item.title)}
       </h3>
-      {details && <p className="line-clamp-1 text-sm text-light-dim">{details}</p>}
+      <CardFacts item={item} showType={showType} note={note} />
     </Link>
   );
 }
