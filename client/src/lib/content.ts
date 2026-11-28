@@ -25,6 +25,12 @@ export type {
   LibraryStatus,
 } from '../../../server/src/domain/library';
 export type { SessionUser } from '../../../server/src/domain/user';
+export type {
+  DiscoverFilters,
+  DiscoverOption,
+  DiscoverSort,
+  DiscoverType,
+} from '../../../server/src/domain/discover';
 
 import type {
   ContentSummary,

@@ -1,0 +1,118 @@
+import type { DiscoverFilters, DiscoverSort, DiscoverType } from '../../lib/content';
+
+/**
+ * Keşfet'in durumu adreste durur; bağlantı paylaşılabilir, detaydan geri dönünce süzgeçler
+ * yerinde olur: `/kesfet/dizi?tur=dram&tur=suc&platform=netflix&yerli=1&yil=1990-2020&sira=puan`.
+ * Aynı gruptan birden çok değer tekrar eden parametredir; virgül adreste `%2C` olurdu.
+ */
+export interface DiscoverState {
+  type: DiscoverType;
+  genres: string[];
+  providers: string[];
+  local: boolean;
+  from: number | null;
+  to: number | null;
+  sort: DiscoverSort;
+}
+
+export const DISCOVER_PATHS: Record<DiscoverType, string> = {
+  movie: '/kesfet',
+  tv: '/kesfet/dizi',
+};
+
+/** Sabit isimler; Türkçe ekleri elle yazılabiliyor ("filmi", "diziyi"). */
+export const TYPE_NOUNS = {
+  movie: { one: 'film', accusative: 'filmi', label: 'Film' },
+  tv: { one: 'dizi', accusative: 'diziyi', label: 'Dizi' },
+} as const;
+
+export const SORTS: { value: DiscoverSort; param: string | null; label: string }[] = [
+  { value: 'popular', param: null, label: 'Popüler' },
+  { value: 'rating', param: 'puan', label: 'TMDB puanı' },
+  { value: 'new', param: 'yeni', label: 'En yeni' },
+];
+
+export const MIN_YEAR = 1900;
+
+const unique = (values: string[]) => [...new Set(values.filter(Boolean))];
+
+function yearOf(text: string | undefined): number | null {
+  if (!text) return null;
+  const year = Number(text);
+  return Number.isInteger(year) && year >= MIN_YEAR && year <= 2100 ? year : null;
+}
+
+export function readState(type: DiscoverType, params: URLSearchParams): DiscoverState {
+  const [from, to] = (params.get('yil') ?? '').split('-');
+  return {
+    type,
+    genres: unique(params.getAll('tur')),
+    providers: unique(params.getAll('platform')),
+    local: params.get('yerli') === '1',
+    from: yearOf(from),
+    to: yearOf(to),
+    sort:
+      SORTS.find((sort) => sort.param !== null && sort.param === params.get('sira'))?.value ??
+      'popular',
+  };
+}
+
+export function writeParams(state: DiscoverState): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const genre of state.genres) params.append('tur', genre);
+  for (const provider of state.providers) params.append('platform', provider);
+  if (state.local) params.set('yerli', '1');
+  if (state.from !== null || state.to !== null) {
+    params.set('yil', `${state.from ?? ''}-${state.to ?? ''}`);
+  }
+  const sort = SORTS.find((item) => item.value === state.sort)?.param;
+  if (sort) params.set('sira', sort);
+  return params;
+}
+
+/** Sunucunun beklediği sorgu (`/api/discover/titles`), sayfa hariç. */
+export function apiParams(state: DiscoverState): URLSearchParams {
+  const params = new URLSearchParams({ type: state.type, sort: state.sort });
+  if (state.genres.length > 0) params.set('genres', state.genres.join(','));
+  if (state.providers.length > 0) params.set('providers', state.providers.join(','));
+  if (state.local) params.set('local', 'true');
+  if (state.from !== null) params.set('from', String(state.from));
+  if (state.to !== null) params.set('to', String(state.to));
+  return params;
+}
+
+/** "Filtrele" düğmesindeki sayı: yıl aralığı tek süzgeç sayılır. */
+export function filterCount(state: DiscoverState): number {
+  const years = state.from !== null || state.to !== null ? 1 : 0;
+  return state.genres.length + state.providers.length + (state.local ? 1 : 0) + years;
+}
+
+export function clearFilters(state: DiscoverState): DiscoverState {
+  return { ...state, genres: [], providers: [], local: false, from: null, to: null };
+}
+
+/**
+ * Film ile dizi arasında geçerken süzgeçler korunur; yalnız öbür türde olmayan türler düşer
+ * ("Gerilim" dizide yok). Tür listesi henüz gelmediyse hangisinin geçerli olduğu bilinmez,
+ * türlerin hepsi düşer; sunucu geçersiz türü 400 ile reddederdi.
+ */
+export function switchType(
+  state: DiscoverState,
+  type: DiscoverType,
+  filters: DiscoverFilters | undefined,
+): DiscoverState {
+  const available = new Set(filters?.genres[type].map((genre) => genre.slug) ?? []);
+  return { ...state, type, genres: state.genres.filter((slug) => available.has(slug)) };
+}
+
+export function toggle(values: string[], value: string, on: boolean): string[] {
+  return on ? unique([...values, value]) : values.filter((item) => item !== value);
+}
+
+/** "1990–2020", "1990 ve sonrası", "2020 ve öncesi" */
+export function yearLabel(from: number | null, to: number | null): string | null {
+  if (from !== null && to !== null) return from === to ? String(from) : `${from}–${to}`;
+  if (from !== null) return `${from} ve sonrası`;
+  if (to !== null) return `${to} ve öncesi`;
+  return null;
+}

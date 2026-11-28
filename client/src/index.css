@@ -24,7 +24,12 @@
 }
 
 :root {
-  --header-h: 4.5rem;
+  /* Telefonda menü iki satır (marka ve eylemler / bölümler), 40rem üstünde tek satır. */
+  --header-h: 6.25rem;
+
+  @media (min-width: 40rem) {
+    --header-h: 4.5rem;
+  }
 }
 
 @layer base {
@@ -172,6 +177,19 @@
   /* Fragman açılınca ışıklar söner; kapanırken bekletmez. */
   .lights-off {
     transition: opacity 450ms var(--ease-light);
+
+    @starting-style {
+      opacity: 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition-duration: 1ms;
+    }
+  }
+
+  /* Keşfet'in süzgeç paneli çözülerek açılır; kayma yok (Çözülme Kuralı). */
+  .panel-fade {
+    transition: opacity 200ms var(--ease-light);
 
     @starting-style {
       opacity: 0;

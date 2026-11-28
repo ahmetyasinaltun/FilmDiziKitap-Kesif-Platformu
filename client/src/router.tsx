@@ -3,6 +3,7 @@ import { AppLayout } from './components/AppLayout';
 import { AuthPage } from './pages/AuthPage';
 import { BookPage } from './pages/BookPage';
 import { BooksPage } from './pages/BooksPage';
+import { DiscoverPage } from './pages/DiscoverPage';
 import { AboutPage } from './pages/AboutPage';
 import { AuthorPage } from './pages/AuthorPage';
 import { HomePage } from './pages/HomePage';
@@ -28,6 +29,8 @@ export const router = createBrowserRouter([
       { path: '/u/:username', element: <ProfilePage /> },
       { path: '/hakkinda', element: <AboutPage /> },
       { path: '/arama', element: <SearchPage /> },
+      { path: '/kesfet', element: <DiscoverPage key="movie" type="movie" /> },
+      { path: '/kesfet/dizi', element: <DiscoverPage key="tv" type="tv" /> },
       { path: '/giris', element: <AuthPage mode="login" /> },
       { path: '/kayit', element: <AuthPage mode="register" /> },
       { path: '/kutuphane', element: <LibraryPage /> },
