@@ -79,7 +79,10 @@ function Actions({ type, id, compact, trailerKey, loading, onPlay, trailerButton
 }
 
 interface StageProps {
-  summary: Pick<TitleSummary, 'type' | 'id' | 'title' | 'year' | 'poster' | 'backdrop'>;
+  summary: Pick<
+    TitleSummary,
+    'type' | 'id' | 'title' | 'localTitle' | 'year' | 'poster' | 'backdrop'
+  >;
   /** Yüklenene kadar altyazı ve künye yer tutucu gösterir. */
   detail: TitleDetail | undefined;
   detailStatus: 'pending' | 'error' | 'success';
@@ -111,6 +114,7 @@ export function Stage({
   const playing = trailerOf === summary.id ? trailerKey : null;
 
   const meta = detail ? metaLine(detail) : summary.year;
+  const localTitle = detail?.localTitle ?? summary.localTitle;
   const detailPath = contentPath(summary.type, summary.id);
 
   return (
@@ -148,6 +152,11 @@ export function Stage({
               <h1 className="font-display text-[2.5rem] leading-[1.05] tracking-[-0.01em] sm:text-[3.5rem] lg:text-[4.25rem]">
                 {summary.title}
               </h1>
+            )}
+            {/* Başlık orijinal adsa Türkçe ad altında: Türkçe adla arayan doğru yapımda olduğunu anlar.
+                Vitrinde yok, başlık yuvası sabit yükseklikte. */}
+            {!linkToDetail && localTitle && (
+              <p className="mt-2 text-light-dim sm:text-lg">Türkçe adı: {localTitle}</p>
             )}
             <div className="mt-2 flex items-baseline gap-4 text-light-dim sm:text-lg">
               <p className={linkToDetail ? 'min-w-0 truncate' : undefined}>{meta}</p>
