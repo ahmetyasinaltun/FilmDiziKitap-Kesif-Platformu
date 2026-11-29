@@ -1,4 +1,4 @@
-import type { UseQueryResult } from '@tanstack/react-query';
+import type { UseInfiniteQueryResult, UseQueryResult } from '@tanstack/react-query';
 import { useId, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { contentPath, type ContentSummary } from '../lib/content';
@@ -109,9 +109,25 @@ interface PosterCardProps {
   showType?: boolean;
   /** Varsayılan alt satırın yerine (örn. kütüphanede kullanıcının puanı) */
   note?: string;
+  /** Sıralı raflarda yerinin numarası ("En iyi filmler") */
+  rank?: number;
 }
 
-export function PosterCard({ item, showType = false, note }: PosterCardProps) {
+export function PosterCard({ item, showType = false, note, rank }: PosterCardProps) {
+  const name = (
+    // `relative`: gizli numara konumunu başlıktan alır; almasaydı kaydırılan satırın dışına çıkıp
+    // sayfayı yana taşırırdı (telefonda 440 piksel, ölçüldü).
+    <h3 className="relative line-clamp-2 font-medium leading-snug hyphens-auto break-words">
+      {/* Boşluk gizli metnin dışında: içindeki boşluk erişilebilir adda düşüyor ("1.The…"). */}
+      {rank !== undefined && (
+        <>
+          <span className="sr-only">{rank}.</span>{' '}
+        </>
+      )}
+      {softHyphenate(item.title)}
+    </h3>
+  );
+
   return (
     <Link to={contentPath(item.type, item.id)} className="group block">
       <CoverFrame title={item.title}>
@@ -126,10 +142,28 @@ export function PosterCard({ item, showType = false, note }: PosterCardProps) {
           />
         )}
       </CoverFrame>
-      <h3 className="mt-2 line-clamp-2 font-medium leading-snug hyphens-auto break-words">
-        {softHyphenate(item.title)}
-      </h3>
-      <CardFacts item={item} showType={showType} note={note} />
+      {rank === undefined ? (
+        <div className="mt-2">
+          {name}
+          <CardFacts item={item} showType={showType} note={note} />
+        </div>
+      ) : (
+        // Numara afişin değil adın yanında: afiş öbür satırlardakiyle aynı boyda kalır. Gloock
+        // rakamlarının genişliği farklı ("1" 13px, "9" 25px, yani 0,62em). Sabit ve sağa hizalı
+        // yuva olmasaydı ad her kartta afişin kenarından başka uzaklıkta başlardı.
+        <div className="mt-2 flex gap-1.5">
+          <span
+            aria-hidden="true"
+            className="-mt-0.5 w-[0.65em] shrink-0 text-right font-display text-[2rem] leading-none text-light-dim sm:text-[2.5rem]"
+          >
+            {rank}
+          </span>
+          <div className="min-w-0">
+            {name}
+            <CardFacts item={item} showType={showType} note={note} />
+          </div>
+        </div>
+      )}
     </Link>
   );
 }
@@ -182,46 +216,123 @@ const LAYOUTS = {
 
 type RowLayout = keyof typeof LAYOUTS;
 
-interface PosterRowProps {
-  title: string;
-  items: ContentSummary[];
+interface RowOptions {
   layout?: RowLayout;
+  /** Satırın devamı (Keşfet'te aynı liste); başlığın sağında "Tümünü gör" */
+  moreTo?: string;
+  /** Başlığın altında sönük tek satır: sıralamanın neye göre yapıldığı */
+  note?: string;
+  /** Sıra numaralı afişler (yalnız afiş düzeninde); liste `ol` olur */
+  ranked?: boolean;
 }
 
-export function PosterRow({ title, items, layout = 'poster' }: PosterRowProps) {
+interface PosterRowProps extends RowOptions {
+  title: string;
+  items: ContentSummary[];
+}
+
+const headingClass = 'font-display text-[1.75rem] leading-tight';
+// Boşluk 0,75rem: 320px'te "Popüler diziler" (188px) ile bağlantı (84px) 1rem boşlukla kutuyu
+// (288px) tam dolduruyor ve bağlantı yalnız o satırda alta iniyordu (ölçüldü).
+const headerClass = 'flex flex-wrap items-baseline justify-between gap-x-3';
+const moreClass = 'inline-flex min-h-11 shrink-0 items-center';
+
+interface RowHeaderProps {
+  title: string;
+  headingId?: string;
+  moreTo?: string;
+  note?: string;
+  /** Yükleniyor: aynı yapı görünmez çizilir, başlığın yerinde nabız */
+  pending?: boolean;
+}
+
+/**
+ * Başlık, "Tümünü gör" ve not. İskelet aynı bileşeni görünmez çizer, yükseklik birebir aynı
+ * kalır ve veri gelince alttaki satırlar kaymaz (Sabit Yuva Kuralı). Eski 36px'lik iskelet
+ * çubuğu, 44px'lik bağlantı ve 20px'lik not yüzünden alttaki her şeyi 35px'e kadar itiyordu.
+ */
+function RowHeader({ title, headingId, moreTo, note, pending = false }: RowHeaderProps) {
+  if (pending) {
+    return (
+      <div aria-hidden="true">
+        <div className={headerClass}>
+          <span className={`relative ${headingClass}`}>
+            <span className="invisible">{title}</span>
+            <span className="absolute inset-x-0 inset-y-0.5 animate-pulse bg-room-raised motion-reduce:animate-none" />
+          </span>
+          {moreTo && <span className={`invisible ${moreClass}`}>Tümünü gör</span>}
+        </div>
+        {note && <p className="invisible text-sm">{note}</p>}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className={headerClass}>
+        <h2 id={headingId} className={headingClass}>
+          {title}
+        </h2>
+        {moreTo && (
+          <Link
+            to={moreTo}
+            className={`${moreClass} text-light-dim underline underline-offset-4 transition-colors duration-200 hover:text-light`}
+          >
+            Tümünü gör<span className="sr-only">: {title}</span>
+          </Link>
+        )}
+      </div>
+      {note && <p className="text-sm text-light-dim">{note}</p>}
+    </>
+  );
+}
+
+export function PosterRow({
+  title,
+  items,
+  layout = 'poster',
+  moreTo,
+  note,
+  ranked = false,
+}: PosterRowProps) {
   const headingId = useId();
   const { Card, columns, cell } = LAYOUTS[layout];
   if (items.length === 0) return null;
 
+  const List = ranked ? 'ol' : 'ul';
   return (
     <section aria-labelledby={headingId}>
-      <h2 id={headingId} className="font-display text-[1.75rem] leading-tight">
-        {title}
-      </h2>
-      <ul onFocus={revealFocused} className={`mt-2.5 lg:mt-4 ${scrollClass} ${columns}`}>
-        {items.map((item) => (
+      <RowHeader title={title} headingId={headingId} moreTo={moreTo} note={note} />
+      <List onFocus={revealFocused} className={`mt-2.5 lg:mt-4 ${scrollClass} ${columns}`}>
+        {items.map((item, index) => (
           <li key={`${item.type}-${item.id}`} className={cell}>
-            <Card item={item} />
+            {ranked ? <PosterCard item={item} rank={index + 1} /> : <Card item={item} />}
           </li>
         ))}
-      </ul>
+      </List>
     </section>
   );
 }
 
-interface QueryPosterRowProps {
+interface QueryPosterRowProps extends RowOptions {
   title: string;
-  query: UseQueryResult<ContentSummary[]>;
+  /** Tek sayfalık liste ya da Keşfet listesinin ilk sayfası (`useDiscoverRow`) */
+  query: UseQueryResult<ContentSummary[]> | UseInfiniteQueryResult<ContentSummary[]>;
   limit: number;
-  layout?: RowLayout;
 }
 
-export function QueryPosterRow({ title, query, limit, layout = 'poster' }: QueryPosterRowProps) {
+export function QueryPosterRow({
+  title,
+  query,
+  limit,
+  layout = 'poster',
+  ...options
+}: QueryPosterRowProps) {
   if (query.isPending) {
     const { columns, cell, ratio } = LAYOUTS[layout];
     return (
       <section aria-busy="true" aria-label={`${title} yükleniyor`}>
-        <div className="h-9 w-40 animate-pulse bg-room-raised motion-reduce:animate-none" />
+        <RowHeader title={title} moreTo={options.moreTo} note={options.note} pending />
         <div className={`mt-2.5 lg:mt-4 ${scrollClass} ${columns}`}>
           {Array.from({ length: SKELETON_COUNT }, (_, index) => (
             <div key={index} className={cell}>
@@ -236,11 +347,13 @@ export function QueryPosterRow({ title, query, limit, layout = 'poster' }: Query
   if (query.isError) {
     return (
       <section aria-label={title}>
-        <h2 className="mb-4 font-display text-[1.75rem] leading-tight">{title}</h2>
+        <h2 className={`mb-4 ${headingClass}`}>{title}</h2>
         <QueryError message={query.error.message} onRetry={() => void query.refetch()} />
       </section>
     );
   }
 
-  return <PosterRow title={title} items={query.data.slice(0, limit)} layout={layout} />;
+  return (
+    <PosterRow title={title} items={query.data.slice(0, limit)} layout={layout} {...options} />
+  );
 }

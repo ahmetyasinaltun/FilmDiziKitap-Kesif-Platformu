@@ -3,14 +3,13 @@ import { QueryError } from '../../components/QueryError';
 import { Stage, StageSkeleton } from '../titles/Stage';
 import { useTitle } from '../titles/use-title';
 import { FilmQueue, QueueSkeleton } from './FilmQueue';
-import { useNowPlaying, useTrending } from './use-discover';
+import { useTrending } from './use-discover';
 
 const QUEUE_SIZE = 12;
 
 /** Ana sayfanın ilk ekranı: haftanın öne çıkanları perdede, seçim alttaki sırayla değişir. */
 export function Vitrin() {
   const trending = useTrending();
-  const nowPlaying = useNowPlaying();
   const [selectedId, setSelectedId] = useState<string>();
 
   // Haftanın trendlerinden en yüksek puanlılar: vitrin "ne izlesem?" sorusuna iyi bir cevapla açılsın.
@@ -45,16 +44,8 @@ export function Vitrin() {
     );
   }
 
-  const inTheaters = nowPlaying.data?.some((item) => item.id === selected.id) ?? false;
-
   return (
-    <Stage
-      summary={selected}
-      detail={detail.data}
-      detailStatus={detail.status}
-      inTheaters={inTheaters}
-      linkToDetail
-    >
+    <Stage summary={selected} detail={detail.data} detailStatus={detail.status} linkToDetail>
       <FilmQueue
         items={items}
         label="Bu hafta öne çıkanlar"

@@ -142,7 +142,13 @@ export const movieDetailSchema = z.object({
   release_dates: titleListSchema(
     z.object({
       iso_3166_1: z.string(),
-      release_dates: lenientArray(z.object({ certification: optionalText })),
+      release_dates: lenientArray(
+        z.object({
+          certification: optionalText,
+          type: z.number().nullish(),
+          release_date: optionalText,
+        }),
+      ),
     }),
   ),
 });

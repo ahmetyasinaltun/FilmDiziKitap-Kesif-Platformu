@@ -12,8 +12,7 @@ vi.mock('../providers/tmdb/index.js', () => ({
   getPerson: vi.fn(),
   searchTmdb: vi.fn(),
   getTrending: vi.fn(),
-  getNowPlaying: vi.fn(),
-  getPopularTv: vi.fn(),
+  getBestTitles: vi.fn(),
   discoverTitles: vi.fn(),
 }));
 vi.mock('../providers/omdb/index.js', () => ({ getExternalRatings: vi.fn() }));
@@ -59,6 +58,7 @@ const movie: MovieDetail = {
   watchProviders: null,
   externalRatings: null,
   releaseDate: null,
+  inTheaters: false,
   runtime: null,
   directors: [],
   writers: [],
@@ -210,6 +210,7 @@ describe('GET /api/discover/titles', () => {
       genres: [],
       providers: [],
       local: false,
+      inTheaters: false,
       from: null,
       to: null,
     });
@@ -221,6 +222,7 @@ describe('GET /api/discover/titles', () => {
     await request(app).get(
       '/api/discover/titles?type=tv&genres=dram,suc&providers=netflix,hbo-max&local=true&from=2010&to=2020&sort=rating&page=2',
     );
+    await request(app).get('/api/discover/titles?type=movie&inTheaters=true');
 
     expect(tmdb.discoverTitles).toHaveBeenCalledWith({
       type: 'tv',
@@ -229,9 +231,13 @@ describe('GET /api/discover/titles', () => {
       genres: ['dram', 'suc'],
       providers: ['netflix', 'hbo-max'],
       local: true,
+      inTheaters: false,
       from: 2010,
       to: 2020,
     });
+    expect(tmdb.discoverTitles).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: 'movie', inTheaters: true }),
+    );
   });
 
   it('o türe ait olmayan türü, bilinmeyen platformu ve ters yıl aralığını Türkçe mesajla reddeder', async () => {
@@ -246,6 +252,37 @@ describe('GET /api/discover/titles', () => {
       from: ['Başlangıç yılı bitiş yılından sonra olamaz.'],
     });
     expect(tmdb.discoverTitles).not.toHaveBeenCalled();
+  });
+
+  it('dizide sinema süzgecini reddeder', async () => {
+    const res = await request(app).get('/api/discover/titles?type=tv&inTheaters=true');
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.fields).toEqual({
+      inTheaters: ['Sinemalarda süzgeci yalnız filmlerde var.'],
+    });
+    expect(tmdb.discoverTitles).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/discover/best', () => {
+  it('en iyi filmleri ya da dizileri CDN önbelleğiyle döner', async () => {
+    vi.mocked(tmdb.getBestTitles).mockResolvedValue([]);
+
+    const movies = await request(app).get('/api/discover/best');
+    await request(app).get('/api/discover/best?type=tv');
+
+    expect(movies.status).toBe(200);
+    expect(movies.headers['cache-control']).toContain('s-maxage=21600');
+    expect(tmdb.getBestTitles).toHaveBeenNthCalledWith(1, 'movie');
+    expect(tmdb.getBestTitles).toHaveBeenNthCalledWith(2, 'tv');
+  });
+
+  it('bilinmeyen türü reddeder', async () => {
+    const res = await request(app).get('/api/discover/best?type=book');
+
+    expect(res.status).toBe(400);
+    expect(tmdb.getBestTitles).not.toHaveBeenCalled();
   });
 });
 

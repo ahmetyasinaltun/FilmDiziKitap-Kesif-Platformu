@@ -77,6 +77,8 @@ export interface DiscoverQuery {
   providers: ProviderSlug[];
   /** Yalnız Türkçe yapımlar */
   local: boolean;
+  /** Yalnız Türkiye'de vizyondaki filmler; dizide yok */
+  inTheaters: boolean;
   from: number | null;
   to: number | null;
   sort: DiscoverSort;

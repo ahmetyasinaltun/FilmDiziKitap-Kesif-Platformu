@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { DiscoverQuery } from '../../domain/discover.js';
-import { discoverParams, todayInTurkey } from './discover.js';
+import {
+  discoverParams,
+  genreOption,
+  isInTheaters,
+  theaterWindow,
+  todayInTurkey,
+} from './discover.js';
 
 const TODAY = '2026-11-28';
 const query = (patch: Partial<DiscoverQuery> = {}): DiscoverQuery => ({
@@ -8,6 +14,7 @@ const query = (patch: Partial<DiscoverQuery> = {}): DiscoverQuery => ({
   genres: [],
   providers: [],
   local: false,
+  inTheaters: false,
   from: null,
   to: null,
   sort: 'popular',
@@ -80,6 +87,60 @@ describe('discoverParams', () => {
     expect(
       discoverParams(query({ sort: 'new', to: 2000 }), TODAY)['primary_release_date.lte'],
     ).toBe('2000-12-31');
+  });
+});
+
+describe('sinemalarda', () => {
+  it('Türkiye sinema gösterimini son altı haftayla süzer ve oy eşiğini kaldırır', () => {
+    expect(discoverParams(query({ inTheaters: true }), TODAY)).toEqual({
+      page: '1',
+      include_adult: 'false',
+      sort_by: 'popularity.desc',
+      'vote_count.gte': '0',
+      region: 'TR',
+      with_release_type: '2|3',
+      'release_date.gte': '2026-10-17',
+      'release_date.lte': TODAY,
+    });
+  });
+
+  it('puan sıralamasında düşük bir eşik kalır, yerli süzgeciyle daha da düşer', () => {
+    expect(discoverParams(query({ inTheaters: true, sort: 'rating' }), TODAY)).toMatchObject({
+      'vote_count.gte': '30',
+    });
+    expect(
+      discoverParams(query({ inTheaters: true, sort: 'rating', local: true }), TODAY),
+    ).toMatchObject({ 'vote_count.gte': '5', with_original_language: 'tr' });
+  });
+
+  it('dizide sinema süzgeci yok sayılır', () => {
+    const params = discoverParams(query({ type: 'tv', inTheaters: true }), TODAY);
+    expect(params).not.toHaveProperty('with_release_type');
+    expect(params['vote_count.gte']).toBe('20');
+  });
+
+  it('pencere ay ve yıl sınırlarını doğru geçer', () => {
+    expect(theaterWindow('2026-01-10')).toEqual({ from: '2025-11-29', to: '2026-01-10' });
+  });
+
+  it('gösterim tarihlerinden biri penceredeyse film sinemadadır', () => {
+    expect(isInTheaters(['2026-11-20T00:00:00.000Z'], TODAY)).toBe(true);
+    expect(isInTheaters(['2026-10-16T00:00:00.000Z'], TODAY)).toBe(false);
+    // Vizyona henüz girmedi.
+    expect(isInTheaters(['2026-12-04T00:00:00.000Z'], TODAY)).toBe(false);
+    // Eski gösterim ve yeniden vizyon: biri yeter.
+    expect(isInTheaters(['1994-09-23', '2026-11-27'], TODAY)).toBe(true);
+    expect(isInTheaters([], TODAY)).toBe(false);
+  });
+});
+
+describe('genreOption', () => {
+  it('TMDB tür kimliğini film ya da dizi tablosuna göre Keşfet türüne çevirir', () => {
+    expect(genreOption('movie', 878)).toEqual({ slug: 'bilim-kurgu', name: 'Bilim Kurgu' });
+    expect(genreOption('tv', 10765)?.slug).toBe('bilim-kurgu-fantastik');
+    expect(genreOption('movie', 10765)).toBeNull();
+    // TV filmi Keşfet'te yok.
+    expect(genreOption('movie', 10770)).toBeNull();
   });
 });
 

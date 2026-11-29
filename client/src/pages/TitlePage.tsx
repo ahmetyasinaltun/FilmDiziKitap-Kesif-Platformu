@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router';
 import { PosterRow } from '../components/PosterRow';
 import { QueryError } from '../components/QueryError';
-import { useNowPlaying } from '../features/discover/use-discover';
+import { isInTheaters } from '../features/titles/decision';
 import { Stage, StageSkeleton } from '../features/titles/Stage';
 import { CastRow, Scores, WhereToWatch } from '../features/titles/TitleFacts';
 import { useTitle } from '../features/titles/use-title';
@@ -47,13 +47,13 @@ function Credits({ title }: { title: TitleDetail }) {
   );
 }
 
-function TitleBody({ title, inTheaters }: { title: TitleDetail; inTheaters: boolean }) {
+function TitleBody({ title }: { title: TitleDetail }) {
   return (
     <div className="perde-width page-gutter mt-12 space-y-14 sm:mt-14">
       <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-16">
         <div className="space-y-10 lg:order-2">
           <Scores title={title} />
-          <WhereToWatch watch={title.watchProviders} inTheaters={inTheaters} />
+          <WhereToWatch watch={title.watchProviders} inTheaters={isInTheaters(title)} />
         </div>
 
         <div className="flex gap-8 lg:order-1">
@@ -89,7 +89,6 @@ function TitleBody({ title, inTheaters }: { title: TitleDetail; inTheaters: bool
 
 function TitleContent({ type, id }: { type: TitleType; id: string }) {
   const title = useTitle(type, id);
-  const nowPlaying = useNowPlaying();
 
   if (title.isPending) return <StageSkeleton />;
 
@@ -112,18 +111,11 @@ function TitleContent({ type, id }: { type: TitleType; id: string }) {
     );
   }
 
-  const inTheaters = type === 'movie' && (nowPlaying.data?.some((item) => item.id === id) ?? false);
-
   return (
     <>
       <title>{pageTitle(title.data.title)}</title>
-      <Stage
-        summary={{ ...title.data, type }}
-        detail={title.data}
-        detailStatus="success"
-        inTheaters={inTheaters}
-      />
-      <TitleBody title={title.data} inTheaters={inTheaters} />
+      <Stage summary={{ ...title.data, type }} detail={title.data} detailStatus="success" />
+      <TitleBody title={title.data} />
     </>
   );
 }

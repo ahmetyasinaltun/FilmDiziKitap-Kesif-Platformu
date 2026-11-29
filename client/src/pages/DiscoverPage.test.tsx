@@ -178,6 +178,29 @@ describe('Keşfet', () => {
     expect(await screen.findByText('TMDB puanı en yüksek filmler')).toBeInTheDocument();
   });
 
+  it('vizyondakiler anahtarı yalnız filmde; açınca sunucuya ve seçili süzgeçlere gider', async () => {
+    const api = mockDiscover();
+    const user = userEvent.setup();
+    const { router } = renderApp(routes, '/kesfet');
+    await screen.findByText('Şu an en popüler filmler');
+
+    // Geniş ekran sütunu: seçim anında uygulanır.
+    await user.click(screen.getByRole('switch', { name: 'Yalnız vizyondakiler' }));
+
+    expect(router.state.location.search).toBe('?vizyon=1');
+    await waitFor(() =>
+      expect(titleCalls(api.calls).at(-1)).toMatchObject({ type: 'movie', inTheaters: 'true' }),
+    );
+    expect(
+      await screen.findByRole('button', { name: 'Vizyonda süzgecini kaldır' }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: 'Dizi' }));
+    expect(router.state.location.search).toBe('');
+    expect(await screen.findByText('Şu an en popüler diziler')).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Yalnız vizyondakiler' })).not.toBeInTheDocument();
+  });
+
   it('diziye geçerken dizide olmayan türü bırakır, diğer süzgeçleri korur', async () => {
     mockDiscover();
     const user = userEvent.setup();

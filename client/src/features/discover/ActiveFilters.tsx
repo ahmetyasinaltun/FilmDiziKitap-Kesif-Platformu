@@ -31,6 +31,15 @@ export function ActiveFilters({
       remove: () =>
         onChange({ ...state, providers: state.providers.filter((item) => item !== slug) }),
     })),
+    ...(state.inTheaters
+      ? [
+          {
+            key: 'vizyon',
+            label: 'Vizyonda',
+            remove: () => onChange({ ...state, inTheaters: false }),
+          },
+        ]
+      : []),
     ...(state.local
       ? [{ key: 'yerli', label: 'Yerli yapım', remove: () => onChange({ ...state, local: false }) }]
       : []),

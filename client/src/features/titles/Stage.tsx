@@ -1,21 +1,20 @@
-import { useCallback, useRef, useState, type ReactNode, type Ref } from 'react';
+import { Fragment, useCallback, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Link } from 'react-router';
 import { filmButton } from '../../components/button-styles';
 import { LibraryControl, LibraryRating } from '../library/LibraryControl';
 import { Perde, RoomLight } from '../perde/Perde';
 import { useRoomLight } from '../perde/use-room-light';
 import { contentPath, type TitleDetail, type TitleSummary } from '../../lib/content';
-import { metaLine, scoreLine, whereLine } from './decision';
+import { discoverLink } from '../discover/discover-state';
+import { isInTheaters, metaLine, metaParts, scoreLine, whereLine } from './decision';
 import { vitrinTitleSize } from './title-size';
 
 function DecisionSubtitle({
   detail,
   failed,
-  inTheaters,
 }: {
   detail: TitleDetail | undefined;
   failed: boolean;
-  inTheaters: boolean;
 }) {
   if (failed) {
     return (
@@ -43,7 +42,37 @@ function DecisionSubtitle({
           <br />
         </>
       )}
-      {whereLine(detail.watchProviders, inTheaters)}
+      {whereLine(detail.watchProviders, isInTheaters(detail))}
+    </p>
+  );
+}
+
+/**
+ * Detay sayfasının künyesi: türler Keşfet'te o türü açar. Keşfet'te sunulmayan tür (TV filmi)
+ * düz metin kalır. Bağlantılar altı çizili: sönük satırın içinde yalnız renk farkı (1,7:1)
+ * bağlantıyı belli etmeye yetmez.
+ */
+function DetailMeta({ detail }: { detail: TitleDetail }) {
+  const { facts, genres } = metaParts(detail);
+  return (
+    <p>
+      {facts.join(' · ')}
+      {facts.length > 0 && genres.length > 0 && ' · '}
+      {genres.map((genre, index) => (
+        <Fragment key={genre.id}>
+          {index > 0 && ', '}
+          {genre.slug ? (
+            <Link
+              to={discoverLink(detail.type, { genres: [genre.slug] })}
+              className="underline decoration-light/40 underline-offset-4 transition-colors duration-200 hover:text-light hover:decoration-light"
+            >
+              {genre.name}
+            </Link>
+          ) : (
+            genre.name
+          )}
+        </Fragment>
+      ))}
     </p>
   );
 }
@@ -86,7 +115,6 @@ interface StageProps {
   /** Yüklenene kadar altyazı ve künye yer tutucu gösterir. */
   detail: TitleDetail | undefined;
   detailStatus: 'pending' | 'error' | 'success';
-  inTheaters: boolean;
   /** Ana sayfada başlık ayrıntıya götürür; detay sayfasında sayfanın ana başlığıdır. */
   linkToDetail?: boolean;
   /** Perdenin altındaki film sırası */
@@ -98,7 +126,6 @@ export function Stage({
   summary,
   detail,
   detailStatus,
-  inTheaters,
   linkToDetail = false,
   children,
 }: StageProps) {
@@ -113,7 +140,6 @@ export function Stage({
   const trailerKey = detail?.trailer?.key ?? null;
   const playing = trailerOf === summary.id ? trailerKey : null;
 
-  const meta = detail ? metaLine(detail) : summary.year;
   const localTitle = detail?.localTitle ?? summary.localTitle;
   const detailPath = contentPath(summary.type, summary.id);
 
@@ -129,11 +155,7 @@ export function Stage({
           onCloseTrailer={closeTrailer}
           returnFocus={trailerButton}
         >
-          <DecisionSubtitle
-            detail={detail}
-            failed={detailStatus === 'error'}
-            inTheaters={inTheaters}
-          />
+          <DecisionSubtitle detail={detail} failed={detailStatus === 'error'} />
         </Perde>
 
         <div className="page-gutter mt-5 flex flex-col gap-5 sm:mt-6 lg:flex-row lg:items-start lg:justify-between">
@@ -159,7 +181,14 @@ export function Stage({
               <p className="mt-2 text-light-dim sm:text-lg">Türkçe adı: {localTitle}</p>
             )}
             <div className="mt-2 flex items-baseline gap-4 text-light-dim sm:text-lg">
-              <p className={linkToDetail ? 'min-w-0 truncate' : undefined}>{meta}</p>
+              {/* Vitrinde künye tek satırlık sabit yuvada: bağlantı olsaydı kırpılırdı. */}
+              {linkToDetail ? (
+                <p className="min-w-0 truncate">{detail ? metaLine(detail) : summary.year}</p>
+              ) : detail ? (
+                <DetailMeta detail={detail} />
+              ) : (
+                <p>{summary.year}</p>
+              )}
               {linkToDetail && (
                 <Link
                   to={detailPath}

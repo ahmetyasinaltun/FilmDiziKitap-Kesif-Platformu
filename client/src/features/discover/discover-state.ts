@@ -3,6 +3,7 @@ import type { DiscoverFilters, DiscoverSort, DiscoverType } from '../../lib/cont
 /**
  * Keşfet'in durumu adreste durur; bağlantı paylaşılabilir, detaydan geri dönünce süzgeçler
  * yerinde olur: `/kesfet/dizi?tur=dram&tur=suc&platform=netflix&yerli=1&yil=1990-2020&sira=puan`.
+ * Vizyondakiler yalnız filmde: `/kesfet?vizyon=1`.
  * Aynı gruptan birden çok değer tekrar eden parametredir; virgül adreste `%2C` olurdu.
  */
 export interface DiscoverState {
@@ -10,6 +11,8 @@ export interface DiscoverState {
   genres: string[];
   providers: string[];
   local: boolean;
+  /** Yalnız vizyondaki filmler; dizide her zaman false */
+  inTheaters: boolean;
   from: number | null;
   to: number | null;
   sort: DiscoverSort;
@@ -49,6 +52,8 @@ export function readState(type: DiscoverType, params: URLSearchParams): Discover
     genres: unique(params.getAll('tur')),
     providers: unique(params.getAll('platform')),
     local: params.get('yerli') === '1',
+    // Elle yazılmış `/kesfet/dizi?vizyon=1` sunucudan 400 almasın: dizide yok sayılır.
+    inTheaters: type === 'movie' && params.get('vizyon') === '1',
     from: yearOf(from),
     to: yearOf(to),
     sort:
@@ -62,6 +67,7 @@ export function writeParams(state: DiscoverState): URLSearchParams {
   for (const genre of state.genres) params.append('tur', genre);
   for (const provider of state.providers) params.append('platform', provider);
   if (state.local) params.set('yerli', '1');
+  if (state.inTheaters) params.set('vizyon', '1');
   if (state.from !== null || state.to !== null) {
     params.set('yil', `${state.from ?? ''}-${state.to ?? ''}`);
   }
@@ -76,6 +82,7 @@ export function apiParams(state: DiscoverState): URLSearchParams {
   if (state.genres.length > 0) params.set('genres', state.genres.join(','));
   if (state.providers.length > 0) params.set('providers', state.providers.join(','));
   if (state.local) params.set('local', 'true');
+  if (state.inTheaters) params.set('inTheaters', 'true');
   if (state.from !== null) params.set('from', String(state.from));
   if (state.to !== null) params.set('to', String(state.to));
   return params;
@@ -84,11 +91,37 @@ export function apiParams(state: DiscoverState): URLSearchParams {
 /** "Filtrele" düğmesindeki sayı: yıl aralığı tek süzgeç sayılır. */
 export function filterCount(state: DiscoverState): number {
   const years = state.from !== null || state.to !== null ? 1 : 0;
-  return state.genres.length + state.providers.length + (state.local ? 1 : 0) + years;
+  const switches = (state.local ? 1 : 0) + (state.inTheaters ? 1 : 0);
+  return state.genres.length + state.providers.length + switches + years;
 }
 
+const NO_FILTERS = {
+  genres: [],
+  providers: [],
+  local: false,
+  inTheaters: false,
+  from: null,
+  to: null,
+} satisfies Omit<DiscoverState, 'type' | 'sort'>;
+
 export function clearFilters(state: DiscoverState): DiscoverState {
-  return { ...state, genres: [], providers: [], local: false, from: null, to: null };
+  return { ...state, ...NO_FILTERS };
+}
+
+type StatePatch = Partial<Omit<DiscoverState, 'type'>>;
+
+/** Adresten değil koddan kurulan durum: ana sayfa satırları Keşfet listesinin ilk sayfasıdır. */
+export function discoverState(type: DiscoverType, patch: StatePatch = {}): DiscoverState {
+  return { ...NO_FILTERS, sort: 'popular', ...patch, type };
+}
+
+/**
+ * Başka sayfalardan Keşfet'e bağlantı: ana sayfa satırlarının "Tümünü gör"ü, detaydaki türler.
+ * `discoverLink('movie', { genres: ['gerilim'] })` → `/kesfet?tur=gerilim`
+ */
+export function discoverLink(type: DiscoverType, patch: StatePatch = {}): string {
+  const search = writeParams(discoverState(type, patch)).toString();
+  return search ? `${DISCOVER_PATHS[type]}?${search}` : DISCOVER_PATHS[type];
 }
 
 /**
@@ -102,7 +135,13 @@ export function switchType(
   filters: DiscoverFilters | undefined,
 ): DiscoverState {
   const available = new Set(filters?.genres[type].map((genre) => genre.slug) ?? []);
-  return { ...state, type, genres: state.genres.filter((slug) => available.has(slug)) };
+  return {
+    ...state,
+    type,
+    genres: state.genres.filter((slug) => available.has(slug)),
+    // Dizide vizyon yok; filme dönünce de kendiliğinden geri gelmez.
+    inTheaters: type === 'movie' && state.inTheaters,
+  };
 }
 
 export function toggle(values: string[], value: string, on: boolean): string[] {
@@ -111,7 +150,10 @@ export function toggle(values: string[], value: string, on: boolean): string[] {
 
 /** Tek bir süzgeç: paneldeki "son seçim" önerisi bunu adıyla gösterip kaldırır. */
 export type FilterRef =
-  { kind: 'genre' | 'provider'; slug: string } | { kind: 'local' } | { kind: 'years' };
+  | { kind: 'genre' | 'provider'; slug: string }
+  | { kind: 'local' }
+  | { kind: 'theaters' }
+  | { kind: 'years' };
 
 /** İki durum arasında yeni eklenen süzgeç; kaldırma ya da değişiklik yoksa null. */
 export function addedFilter(prev: DiscoverState, next: DiscoverState): FilterRef | null {
@@ -120,6 +162,7 @@ export function addedFilter(prev: DiscoverState, next: DiscoverState): FilterRef
   const provider = next.providers.find((slug) => !prev.providers.includes(slug));
   if (provider) return { kind: 'provider', slug: provider };
   if (next.local && !prev.local) return { kind: 'local' };
+  if (next.inTheaters && !prev.inTheaters) return { kind: 'theaters' };
   const yearsChanged = next.from !== prev.from || next.to !== prev.to;
   if (yearsChanged && (next.from !== null || next.to !== null)) return { kind: 'years' };
   return null;
@@ -133,6 +176,8 @@ export function hasFilter(state: DiscoverState, ref: FilterRef): boolean {
       return state.providers.includes(ref.slug);
     case 'local':
       return state.local;
+    case 'theaters':
+      return state.inTheaters;
     case 'years':
       return state.from !== null || state.to !== null;
   }
@@ -146,12 +191,14 @@ export function removeFilter(state: DiscoverState, ref: FilterRef): DiscoverStat
       return { ...state, providers: state.providers.filter((slug) => slug !== ref.slug) };
     case 'local':
       return { ...state, local: false };
+    case 'theaters':
+      return { ...state, inTheaters: false };
     case 'years':
       return { ...state, from: null, to: null };
   }
 }
 
-/** Süzgecin ekrandaki adı: "Gerilim", "Netflix", "Yerli yapım", "1990–2020". */
+/** Süzgecin ekrandaki adı: "Gerilim", "Netflix", "Yerli yapım", "Vizyonda", "1990–2020". */
 export function filterLabel(
   state: DiscoverState,
   ref: FilterRef,
@@ -164,6 +211,8 @@ export function filterLabel(
       return filters.providers.find((provider) => provider.slug === ref.slug)?.name ?? ref.slug;
     case 'local':
       return 'Yerli yapım';
+    case 'theaters':
+      return 'Vizyonda';
     case 'years':
       return yearLabel(state.from, state.to) ?? '';
   }

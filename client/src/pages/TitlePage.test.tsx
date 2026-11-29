@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { TitleDetail } from '../lib/content';
 import { mockApi, renderApp } from '../test/app';
@@ -34,6 +34,7 @@ const interstellar: TitleDetail = {
   },
   externalRatings: null,
   releaseDate: '2014-11-05',
+  inTheaters: false,
   runtime: 169,
   directors: [],
   writers: [],
@@ -44,9 +45,6 @@ describe('film sayfası', () => {
   it('başlıkta orijinal ad, altında Türkçe ad; platformlar yalnız adlarıyla', async () => {
     mockApi({
       'GET /movies/157336': { body: interstellar },
-      'GET /discover/now-playing': {
-        body: { page: 1, totalPages: 1, totalResults: 0, results: [] },
-      },
     });
     renderApp(routes, '/film/157336');
 
@@ -66,13 +64,45 @@ describe('film sayfası', () => {
   it('Türkçe adı orijinal adıyla aynıysa ikinci bir ad satırı göstermez', async () => {
     mockApi({
       'GET /movies/157336': { body: { ...interstellar, title: 'Kış Uykusu', localTitle: null } },
-      'GET /discover/now-playing': {
-        body: { page: 1, totalPages: 1, totalResults: 0, results: [] },
-      },
     });
     renderApp(routes, '/film/157336');
 
     await screen.findByRole('heading', { level: 1, name: 'Kış Uykusu' });
     expect(screen.queryByText(/Türkçe adı/)).not.toBeInTheDocument();
+  });
+
+  it('künyedeki türler Keşfet’te o türü açar; Keşfet’te olmayan tür düz metin kalır', async () => {
+    mockApi({
+      'GET /movies/157336': {
+        body: {
+          ...interstellar,
+          genres: [
+            { id: 878, name: 'Bilim Kurgu', slug: 'bilim-kurgu' },
+            { id: 10770, name: 'TV filmi', slug: null },
+          ],
+        },
+      },
+    });
+    renderApp(routes, '/film/157336');
+
+    const link = await screen.findByRole('link', { name: 'Bilim Kurgu' });
+    expect(link).toHaveAttribute('href', '/kesfet?tur=bilim-kurgu');
+    expect(screen.queryByRole('link', { name: 'TV filmi' })).not.toBeInTheDocument();
+    expect(link.parentElement).toHaveTextContent('2014 · 169 dk · Bilim Kurgu, TV filmi');
+  });
+
+  it('vizyondaki filmde platform yoksa altyazı ve nerede izlenir "Sinemalarda" der', async () => {
+    mockApi({
+      'GET /movies/157336': { body: { ...interstellar, watchProviders: null, inTheaters: true } },
+    });
+    renderApp(routes, '/film/157336');
+
+    expect(
+      await screen.findByText(
+        (_, element) => element?.tagName === 'P' && element.textContent === 'TMDB 8,5Sinemalarda',
+      ),
+    ).toBeInTheDocument();
+    const where = screen.getByRole('region', { name: 'Nerede izlenir' });
+    expect(within(where).getByText('Sinemalarda')).toBeInTheDocument();
   });
 });

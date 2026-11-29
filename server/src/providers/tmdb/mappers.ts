@@ -5,6 +5,7 @@ import type {
   CastMember,
   ContentSummary,
   CrewMember,
+  Genre,
   MovieDetail,
   PersonCredit,
   PersonDetail,
@@ -17,6 +18,8 @@ import type {
   WatchProvider,
   WatchProviders,
 } from '../../domain/content.js';
+import type { DiscoverType } from '../../domain/discover.js';
+import { genreOption, isInTheaters, THEATRICAL_TYPES } from './discover.js';
 import type {
   TmdbCountryProviders,
   TmdbCrew,
@@ -195,18 +198,34 @@ function pickRecommendations<T>(recommendations: T[] = [], similar: T[] = []): T
   return (recommendations.length > 0 ? recommendations : similar).slice(0, RECOMMENDATION_LIMIT);
 }
 
-export function toMovieDetail(raw: TmdbMovieDetail): MovieDetail {
+/** Tür, Keşfet'teki adı ve kısa adıyla: detay sayfası onu Keşfet bağlantısına çevirir. */
+function toGenres(type: DiscoverType, genres: { id: number; name: string }[]): Genre[] {
+  return genres.map((genre) => {
+    const option = genreOption(type, genre.id);
+    return { id: genre.id, name: option?.name ?? genre.name, slug: option?.slug ?? null };
+  });
+}
+
+/**
+ * `today` dışarıdan verilir (saf fonksiyon). Detay bir gün önbellekte kaldığı için "sinemada"
+ * bilgisi en çok bir gün geriden gelebilir; vizyon haftalarla ölçülen bir süre.
+ */
+export function toMovieDetail(raw: TmdbMovieDetail, today: string): MovieDetail {
   const crew = raw.credits?.crew ?? [];
-  const certification =
-    raw.release_dates?.results
-      .find((entry) => entry.iso_3166_1 === COUNTRY)
-      ?.release_dates.find((release) => release.certification)?.certification ?? null;
+  const releases =
+    raw.release_dates?.results.find((entry) => entry.iso_3166_1 === COUNTRY)?.release_dates ?? [];
+  const certification = releases.find((release) => release.certification)?.certification ?? null;
+  const theatrical = releases.flatMap((release) =>
+    release.type != null && THEATRICAL_TYPES.has(release.type) && release.release_date
+      ? [release.release_date]
+      : [],
+  );
 
   return {
     ...toMovieSummary(raw, { withOverview: true }),
     tagline: raw.tagline,
     backdrop: raw.backdrop_path,
-    genres: raw.genres,
+    genres: toGenres('movie', raw.genres),
     voteCount: raw.vote_count,
     imdbId: raw.imdb_id ?? raw.external_ids?.imdb_id ?? null,
     certification,
@@ -226,6 +245,7 @@ export function toMovieDetail(raw: TmdbMovieDetail): MovieDetail {
     watchProviders: mapWatchProviders(raw['watch/providers']?.results),
     externalRatings: null,
     releaseDate: raw.release_date,
+    inTheaters: isInTheaters(theatrical, today),
     runtime: raw.runtime || null,
     directors: uniqueCrew(crew, new Set(['Director'])),
     writers: uniqueCrew(crew, WRITER_JOBS),
@@ -247,7 +267,7 @@ export function toTvDetail(raw: TmdbTvDetail): TvDetail {
     ...toTvSummary(raw, { withOverview: true }),
     tagline: raw.tagline,
     backdrop: raw.backdrop_path,
-    genres: raw.genres,
+    genres: toGenres('tv', raw.genres),
     voteCount: raw.vote_count,
     imdbId: raw.external_ids?.imdb_id ?? null,
     certification:
