@@ -74,9 +74,24 @@ describe('arama', () => {
   });
 
   it('film ve dizi sonuçlarının sonunda Keşfet’e yönlendirir; kişi ve kitapta yönlendirmez', async () => {
+    // Kişi sekmesinin sonuç sayısı ötekilerden farklı: arama yeni sonuç gelene kadar eskisini
+    // gösterdiği için "1 sonuç" dizi sekmesinden kalan ekranda da bulunurdu (yük altında düşüyordu).
+    const nolan = (id: string) => ({
+      type: 'person',
+      id,
+      name: 'Christopher Nolan',
+      profile: null,
+      department: 'Directing',
+    });
     mockApi({
       'GET /search': ({ query }) => ({
-        body: page(query.get('type') === 'book' ? [] : [interstellar]),
+        body: page(
+          query.get('type') === 'book'
+            ? []
+            : query.get('type') === 'person'
+              ? [nolan('525'), nolan('1')]
+              : [interstellar],
+        ),
       }),
     });
     const { router } = renderApp(routes, '/arama?q=nolan');
@@ -93,7 +108,7 @@ describe('arama', () => {
     );
 
     await router.navigate('/arama?q=nolan&tur=kisi');
-    await screen.findByText('1 sonuç');
+    await screen.findByText('2 sonuç');
     expect(screen.queryByRole('link', { name: DISCOVER_HINT })).not.toBeInTheDocument();
   });
 
