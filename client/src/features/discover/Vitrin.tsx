@@ -3,24 +3,20 @@ import { QueryError } from '../../components/QueryError';
 import { Stage, StageSkeleton } from '../titles/Stage';
 import { useTitle } from '../titles/use-title';
 import { FilmQueue, QueueSkeleton } from './FilmQueue';
-import { useTrending } from './use-discover';
-
-const QUEUE_SIZE = 12;
+import { useShowcase } from './use-discover';
 
 /** Ana sayfanın ilk ekranı: haftanın öne çıkanları perdede, seçim alttaki sırayla değişir. */
 export function Vitrin() {
-  const trending = useTrending();
+  const showcase = useShowcase();
   const [selectedId, setSelectedId] = useState<string>();
 
-  // Haftanın trendlerinden en yüksek puanlılar: vitrin "ne izlesem?" sorusuna iyi bir cevapla açılsın.
-  const items = (trending.data ?? [])
-    .filter((item) => item.backdrop)
-    .toSorted((a, b) => (b.rating ?? 0) - (a.rating ?? 0))
-    .slice(0, QUEUE_SIZE);
+  // Sıra sunucuda: haftanın trendleri ağırlıklı puanla, oysuz yapımlar hariç. Vitrin "ne
+  // izlesem?" sorusuna iyi bir cevapla açılsın; 11 oylu bir yapım başa geçemesin.
+  const items = showcase.data ?? [];
   const selected = items.find((item) => item.id === selectedId) ?? items[0];
   const detail = useTitle(selected?.type, selected?.id);
 
-  if (trending.isPending) {
+  if (showcase.isPending) {
     return (
       <StageSkeleton>
         <QueueSkeleton />
@@ -28,10 +24,10 @@ export function Vitrin() {
     );
   }
 
-  if (trending.isError) {
+  if (showcase.isError) {
     return (
       <div className="perde-width page-gutter py-16">
-        <QueryError message={trending.error.message} onRetry={() => void trending.refetch()} />
+        <QueryError message={showcase.error.message} onRetry={() => void showcase.refetch()} />
       </div>
     );
   }

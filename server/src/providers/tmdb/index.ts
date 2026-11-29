@@ -12,7 +12,7 @@ import type {
 } from '../../domain/content.js';
 import type { DiscoverQuery, DiscoverType } from '../../domain/discover.js';
 import { cached } from '../../lib/api-cache.js';
-import { poolRequests, rankByWeightedRating, WEIGHTS } from './best.js';
+import { pickShowcase, poolRequests, rankByWeightedRating, WEIGHTS } from './ranking.js';
 import { tmdbGet } from './client.js';
 import { discoverParams, todayInTurkey } from './discover.js';
 import {
@@ -146,6 +146,23 @@ export function getTrending(type: TrendingType, window: TrendingWindow): Promise
   });
 }
 
+/**
+ * Ana sayfa vitrini: haftanın trendlerinden ağırlıklı puanla 12 yapım (`ranking.ts`). Seçim
+ * sunucuda, çünkü oy sayısı istemciye gitmiyor ve kural birim testiyle korunuyor.
+ */
+export function getShowcase(): Promise<ContentSummary[]> {
+  return cached(key('showcase', 'week'), { ttl: 3 * HOUR }, async () => {
+    const raw = await tmdbGet('/trending/all/week', paginatedSchema(multiItemSchema));
+    const titles = raw.results.flatMap((item) => (item.media_type === 'person' ? [] : [item]));
+    return pickShowcase(titles).map((item) => {
+      const options = { withOverview: true, withBackdrop: true };
+      return item.media_type === 'movie'
+        ? toMovieSummary(item, options)
+        : toTvSummary(item, options);
+    });
+  });
+}
+
 /** TMDB en fazla 500 sayfa verir; daha ilerisi istek hatasıdır. */
 const MAX_PAGES = 500;
 
@@ -184,7 +201,7 @@ export function discoverTitles(query: DiscoverQuery): Promise<Paginated<ContentS
 const BEST_LIMIT = 20;
 
 /**
- * Tüm zamanların en iyileri, ağırlıklı TMDB puanıyla (`best.ts`). Havuz 6 istekle kurulur ve
+ * Tüm zamanların en iyileri, ağırlıklı TMDB puanıyla (`ranking.ts`). Havuz 6 istekle kurulur ve
  * günde bir yenilenir: bu liste haftalar içinde bile neredeyse hiç değişmiyor.
  */
 export function getBestTitles(type: DiscoverType): Promise<ContentSummary[]> {

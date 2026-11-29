@@ -13,6 +13,7 @@ vi.mock('../providers/tmdb/index.js', () => ({
   searchTmdb: vi.fn(),
   getTrending: vi.fn(),
   getBestTitles: vi.fn(),
+  getShowcase: vi.fn(),
   discoverTitles: vi.fn(),
 }));
 vi.mock('../providers/omdb/index.js', () => ({ getExternalRatings: vi.fn() }));
@@ -262,6 +263,18 @@ describe('GET /api/discover/titles', () => {
       inTheaters: ['Sinemalarda süzgeci yalnız filmlerde var.'],
     });
     expect(tmdb.discoverTitles).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/discover/showcase', () => {
+  it('vitrini CDN önbelleğiyle döner', async () => {
+    vi.mocked(tmdb.getShowcase).mockResolvedValue([]);
+
+    const res = await request(app).get('/api/discover/showcase');
+
+    expect(res.status).toBe(200);
+    expect(res.headers['cache-control']).toContain('s-maxage=3600');
+    expect(tmdb.getShowcase).toHaveBeenCalledOnce();
   });
 });
 
