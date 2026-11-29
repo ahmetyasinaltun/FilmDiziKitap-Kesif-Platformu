@@ -168,7 +168,10 @@ describe('toMovieDetail', () => {
     backdrop_path: null,
     release_date: '2010-07-15',
     runtime: 148,
-    genres: [{ id: 28, name: 'Aksiyon' }],
+    genres: [
+      { id: 878, name: 'Bilim-Kurgu' },
+      { id: 10770, name: 'TV filmi' },
+    ],
     vote_average: 8.373,
     vote_count: 40412,
     imdb_id: 'tt1375666',
@@ -189,11 +192,17 @@ describe('toMovieDetail', () => {
     release_dates: {
       results: [
         { iso_3166_1: 'US', release_dates: [{ certification: 'PG-13' }] },
-        { iso_3166_1: 'TR', release_dates: [{ certification: '' }, { certification: '13+' }] },
+        {
+          iso_3166_1: 'TR',
+          release_dates: [
+            { certification: '', type: 1, release_date: '2010-07-01T00:00:00.000Z' },
+            { certification: '13+', type: 3, release_date: '2010-07-23T00:00:00.000Z' },
+          ],
+        },
       ],
     },
   });
-  const movie = toMovieDetail(raw);
+  const movie = toMovieDetail(raw, '2010-08-01');
 
   it('boş metinleri null yapar; orijinal adı gösterir, Türkçe adı ayrıca tutar', () => {
     expect(movie.overview).toBeNull();
@@ -214,15 +223,34 @@ describe('toMovieDetail', () => {
     expect(movie.certification).toBe('13+');
     expect(movie.recommendations.map((r) => r.title)).toEqual(['Yıldızlararası']);
   });
+
+  it('türü Keşfet’teki adıyla yazar; Keşfet’te olmayan tür TMDB adıyla, bağlantısız kalır', () => {
+    // TMDB "Bilim-Kurgu" diyor, Keşfet çipi "Bilim Kurgu": tıklanan ad açılan süzgeçle aynı.
+    expect(movie.genres).toEqual([
+      { id: 878, name: 'Bilim Kurgu', slug: 'bilim-kurgu' },
+      { id: 10770, name: 'TV filmi', slug: null },
+    ]);
+  });
+
+  it('Türkiye sinema gösterimi son altı haftadaysa film sinemadadır', () => {
+    // Gösterim 23 Temmuz: 6 hafta sonrası 3 Eylül.
+    expect(toMovieDetail(raw, '2010-09-03').inTheaters).toBe(true);
+    expect(toMovieDetail(raw, '2010-09-04').inTheaters).toBe(false);
+    // Galası (1) sayılmaz; sinema gösteriminden önce film henüz sinemada değil.
+    expect(toMovieDetail(raw, '2010-07-22').inTheaters).toBe(false);
+  });
 });
 
 describe('toTvDetail', () => {
-  it('özel bölümleri sona alır, bölüm süresi yoksa son bölümünkini kullanır', () => {
+  it('özel bölümleri sona alır, bölüm süresi yoksa son bölümünkini kullanır, türleri eşler', () => {
     const tv = toTvDetail(
       tvDetailSchema.parse({
         id: 1399,
         name: 'Game of Thrones',
-        genres: [],
+        genres: [
+          { id: 10759, name: 'Aksiyon & Macera' },
+          { id: 10767, name: 'Talk' },
+        ],
         episode_run_time: [],
         last_episode_to_air: { runtime: 80 },
         seasons: [
@@ -246,6 +274,8 @@ describe('toTvDetail', () => {
       }),
     );
     expect(tv.seasons.map((s) => s.number)).toEqual([1, 2, 0]);
+    // Dizi türleri dizi tablosundan: 10759 filmde yok; talk show Keşfet'te sunulmuyor.
+    expect(tv.genres.map((genre) => genre.slug)).toEqual(['aksiyon-macera', null]);
     expect(tv.episodeRuntime).toBe(80);
     expect(tv.cast[0]).toMatchObject({ character: 'Ana rol', episodeCount: 12 });
   });

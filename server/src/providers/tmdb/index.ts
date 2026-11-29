@@ -10,8 +10,9 @@ import type {
   SeasonDetail,
   TvDetail,
 } from '../../domain/content.js';
-import type { DiscoverQuery } from '../../domain/discover.js';
+import type { DiscoverQuery, DiscoverType } from '../../domain/discover.js';
 import { cached } from '../../lib/api-cache.js';
+import { poolRequests, rankByWeightedRating, WEIGHTS } from './best.js';
 import { tmdbGet } from './client.js';
 import { discoverParams, todayInTurkey } from './discover.js';
 import {
@@ -38,7 +39,7 @@ import {
 } from './schemas.js';
 
 /** Normalize biçim değişirse artırılır; eski önbellek kayıtları kendiliğinden devre dışı kalır. */
-const VERSION = 6;
+const VERSION = 8;
 const key = (...parts: (string | number)[]) => ['tmdb', `v${VERSION}`, ...parts].join(':');
 
 const HOUR = 60 * 60;
@@ -60,7 +61,7 @@ export function getMovie(id: number): Promise<MovieDetail> {
       append_to_response: `${TITLE_APPEND},credits,release_dates`,
       include_video_language: VIDEO_LANGUAGES,
     });
-    const movie = toMovieDetail(raw);
+    const movie = toMovieDetail(raw, todayInTurkey());
     movie.overview ??= await englishOverview(`/movie/${id}`);
     return movie;
   });
@@ -145,57 +146,19 @@ export function getTrending(type: TrendingType, window: TrendingWindow): Promise
   });
 }
 
-/** Türkiye'de vizyondaki filmler */
-export function getNowPlaying(page: number): Promise<Paginated<ContentSummary>> {
-  return cached(key('now-playing', 'TR', page), { ttl: 12 * HOUR }, async () => {
-    const raw = await tmdbGet('/movie/now_playing', paginatedSchema(movieItemSchema), {
-      region: 'TR',
-      page: String(page),
-    });
-    return {
-      page: raw.page,
-      totalPages: raw.total_pages,
-      totalResults: raw.total_results,
-      results: raw.results.map((item) =>
-        toMovieSummary(item, { withOverview: true, withBackdrop: true }),
-      ),
-    };
-  });
-}
-
-/**
- * Popüler diziler (ana sayfa için). TMDB'nin hazır "/tv/popular" listesi talk show ve
- * düşük oylu yapımlarla dolu; bu yüzden filtreli keşif kullanılır: talk show (10767),
- * haber (10763), reality (10764) ve pembe dizi (10766) hariç, en az 100 oy.
- */
-export function getPopularTv(page: number): Promise<Paginated<ContentSummary>> {
-  return cached(key('popular-tv', page), { ttl: 12 * HOUR }, async () => {
-    const raw = await tmdbGet('/discover/tv', paginatedSchema(tvItemSchema), {
-      page: String(page),
-      sort_by: 'popularity.desc',
-      without_genres: '10767,10763,10764,10766',
-      'vote_count.gte': '100',
-      include_adult: 'false',
-    });
-    return {
-      page: raw.page,
-      totalPages: raw.total_pages,
-      totalResults: raw.total_results,
-      results: raw.results.map((item) => toTvSummary(item, { withOverview: true })),
-    };
-  });
-}
-
 /** TMDB en fazla 500 sayfa verir; daha ilerisi istek hatasıdır. */
 const MAX_PAGES = 500;
 
 /**
- * Keşfet: süzgeçli ve sıralı film ya da dizi listesi. Anahtar TMDB'ye giden parametrelerden
- * kurulur; "en yeni" sıralaması bugünün tarihini taşıdığı için önbelleği her gün yenilenir.
+ * Keşfet: süzgeçli ve sıralı film ya da dizi listesi. Ana sayfadaki "Vizyonda" ve "Popüler
+ * diziler" satırları da bunun ilk sayfasıdır; "Tümünü gör" aynı listenin devamını açar.
+ * Anahtar TMDB'ye giden parametrelerden kurulur; "en yeni" ve "sinemalarda" bugünün tarihini
+ * taşıdığı için önbellekleri her gün yenilenir. Sahne görseli küçük perde kartı içindir.
  */
 export function discoverTitles(query: DiscoverQuery): Promise<Paginated<ContentSummary>> {
   const params = discoverParams(query, todayInTurkey());
   const cacheKey = key('discover', query.type, new URLSearchParams(params).toString());
+  const options = { withBackdrop: true };
 
   return cached(cacheKey, { ttl: 6 * HOUR }, async () => {
     if (query.type === 'movie') {
@@ -204,7 +167,7 @@ export function discoverTitles(query: DiscoverQuery): Promise<Paginated<ContentS
         page: raw.page,
         totalPages: Math.min(raw.total_pages, MAX_PAGES),
         totalResults: raw.total_results,
-        results: raw.results.map((item) => toMovieSummary(item)),
+        results: raw.results.map((item) => toMovieSummary(item, options)),
       };
     }
     const raw = await tmdbGet('/discover/tv', paginatedSchema(tvItemSchema), params);
@@ -212,7 +175,38 @@ export function discoverTitles(query: DiscoverQuery): Promise<Paginated<ContentS
       page: raw.page,
       totalPages: Math.min(raw.total_pages, MAX_PAGES),
       totalResults: raw.total_results,
-      results: raw.results.map((item) => toTvSummary(item)),
+      results: raw.results.map((item) => toTvSummary(item, options)),
     };
+  });
+}
+
+/** Rafta 6'sı görünür; liste TMDB'nin bir sayfası kadar. */
+const BEST_LIMIT = 20;
+
+/**
+ * Tüm zamanların en iyileri, ağırlıklı TMDB puanıyla (`best.ts`). Havuz 6 istekle kurulur ve
+ * günde bir yenilenir: bu liste haftalar içinde bile neredeyse hiç değişmiyor.
+ */
+export function getBestTitles(type: DiscoverType): Promise<ContentSummary[]> {
+  return cached(key('best', type), { ttl: DAY }, async () => {
+    const requests = poolRequests(type);
+    if (type === 'movie') {
+      const schema = paginatedSchema(movieItemSchema);
+      const pages = await Promise.all(requests.map((p) => tmdbGet('/discover/movie', schema, p)));
+      const ranked = rankByWeightedRating(
+        pages.flatMap((page) => page.results),
+        WEIGHTS.movie,
+        BEST_LIMIT,
+      );
+      return ranked.map((item) => toMovieSummary(item, { withBackdrop: true }));
+    }
+    const schema = paginatedSchema(tvItemSchema);
+    const pages = await Promise.all(requests.map((p) => tmdbGet('/discover/tv', schema, p)));
+    const ranked = rankByWeightedRating(
+      pages.flatMap((page) => page.results),
+      WEIGHTS.tv,
+      BEST_LIMIT,
+    );
+    return ranked.map((item) => toTvSummary(item, { withBackdrop: true }));
   });
 }

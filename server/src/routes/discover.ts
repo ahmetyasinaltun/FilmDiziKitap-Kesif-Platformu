@@ -12,15 +12,13 @@ import {
 } from '../domain/discover.js';
 import { publicCache } from '../middleware/cache-control.js';
 import { getTrendingBooks, getTurkishLiterature } from '../providers/openlibrary/index.js';
-import {
-  discoverTitles,
-  getNowPlaying,
-  getPopularTv,
-  getTrending,
-} from '../providers/tmdb/index.js';
+import { discoverTitles, getBestTitles, getTrending } from '../providers/tmdb/index.js';
 import { pageQuery } from './params.js';
 
-/** Ana sayfa vitrinleri (trendler, vizyondakiler, popüler diziler, kitap rafları) ve Keşfet. */
+/**
+ * Ana sayfa vitrinleri (trendler, en iyiler, kitap rafları) ve Keşfet. "Vizyonda" ve "Popüler
+ * diziler" satırları Keşfet listesinin ilk sayfasıdır.
+ */
 export const discoverRouter = Router();
 
 const DAY = 24 * 3600;
@@ -35,14 +33,12 @@ discoverRouter.get('/trending', publicCache(3600), async (req, res) => {
   res.json(await getTrending(type, window));
 });
 
-discoverRouter.get('/now-playing', publicCache(3 * 3600), async (req, res) => {
-  const { page } = pageQuery.parse(req.query);
-  res.json(await getNowPlaying(page));
-});
+const bestQuery = z.object({ type: z.enum(DISCOVER_TYPES).default('movie') });
 
-discoverRouter.get('/popular-tv', publicCache(3 * 3600), async (req, res) => {
-  const { page } = pageQuery.parse(req.query);
-  res.json(await getPopularTv(page));
+/** "En iyi filmler" ve "En iyi diziler" rafları: ağırlıklı TMDB puanı, günde bir yenilenir. */
+discoverRouter.get('/best', publicCache(6 * 3600), async (req, res) => {
+  const { type } = bestQuery.parse(req.query);
+  res.json(await getBestTitles(type));
 });
 
 discoverRouter.get('/books/trending', publicCache(3 * 3600), async (_req, res) => {
@@ -82,6 +78,7 @@ const titlesQuery = pageQuery
     genres: slugList,
     providers: slugList,
     local: z.stringbool().default(false),
+    inTheaters: z.stringbool().default(false),
     from: year.optional(),
     to: year.optional(),
   })
@@ -100,6 +97,13 @@ const titlesQuery = pageQuery
         });
       }
     }
+    if (query.inTheaters && query.type !== 'movie') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['inTheaters'],
+        message: 'Sinemalarda süzgeci yalnız filmlerde var.',
+      });
+    }
     if (query.from !== undefined && query.to !== undefined && query.from > query.to) {
       ctx.addIssue({
         code: 'custom',
@@ -115,13 +119,14 @@ const titlesQuery = pageQuery
     genres: query.genres.filter((slug) => isGenreOf(query.type, slug)),
     providers: query.providers.filter(isProvider),
     local: query.local,
+    inTheaters: query.inTheaters,
     from: query.from ?? null,
     to: query.to ?? null,
   }));
 
 /**
- * Keşfet listesi: `?type=movie&genres=gerilim,dram&providers=netflix&local=true&from=1990&to=2020
- * &sort=rating&page=1`. Aynı gruptan birden çok değer "herhangi biri", gruplar arası "ve".
+ * Keşfet listesi: `?type=movie&genres=gerilim,dram&providers=netflix&local=true&inTheaters=true
+ * &from=1990&to=2020&sort=rating&page=1`. Aynı gruptan birden çok değer "herhangi biri", gruplar arası "ve".
  */
 discoverRouter.get('/titles', publicCache(3600), async (req, res) => {
   res.json(await discoverTitles(titlesQuery.parse(req.query)));

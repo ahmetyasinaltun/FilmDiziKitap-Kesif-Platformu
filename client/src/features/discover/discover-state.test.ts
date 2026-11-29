@@ -3,6 +3,7 @@ import type { DiscoverFilters } from '../../lib/content';
 import {
   addedFilter,
   apiParams,
+  discoverLink,
   filterCount,
   filterLabel,
   hasFilter,
@@ -37,6 +38,7 @@ describe('Keşfet durumu ve adres', () => {
       genres: ['gerilim', 'dram'],
       providers: ['netflix'],
       local: true,
+      inTheaters: false,
       from: 1990,
       to: 2020,
       sort: 'rating',
@@ -73,6 +75,33 @@ describe('Keşfet durumu ve adres', () => {
     expect(filterCount(read('tur=dram&platform=netflix&yerli=1&yil=1990-2020'))).toBe(4);
   });
 
+  it('vizyondakiler filmde adrese ve sunucuya gider, dizide yok sayılır', () => {
+    const state = read('vizyon=1');
+    expect(state.inTheaters).toBe(true);
+    expect(writeParams(state).toString()).toBe('vizyon=1');
+    expect(apiParams(state).get('inTheaters')).toBe('true');
+    expect(filterCount(state)).toBe(1);
+    // Elle yazılmış dizi adresi sunucudan 400 almaz.
+    const tv = readState('tv', new URLSearchParams('vizyon=1'));
+    expect(tv.inTheaters).toBe(false);
+    expect(apiParams(tv).has('inTheaters')).toBe(false);
+  });
+
+  it('diziye geçerken vizyondakiler düşer, filme dönünce kendiliğinden gelmez', () => {
+    const tv = switchType(read('vizyon=1&yerli=1'), 'tv', filters);
+    expect(tv).toMatchObject({ inTheaters: false, local: true });
+    expect(switchType(tv, 'movie', filters).inTheaters).toBe(false);
+  });
+
+  it('başka sayfalardan Keşfet bağlantısı kurar', () => {
+    expect(discoverLink('movie')).toBe('/kesfet');
+    expect(discoverLink('movie', { inTheaters: true })).toBe('/kesfet?vizyon=1');
+    expect(discoverLink('tv', { genres: ['aksiyon-macera'] })).toBe(
+      '/kesfet/dizi?tur=aksiyon-macera',
+    );
+    expect(discoverLink('tv', { sort: 'rating' })).toBe('/kesfet/dizi?sira=puan');
+  });
+
   it('diziye geçerken dizide olmayan türü düşürür, diğer süzgeçleri korur', () => {
     const state: DiscoverState = read('tur=dram&tur=gerilim&platform=netflix&sira=yeni');
     expect(switchType(state, 'tv', filters)).toMatchObject({
@@ -96,6 +125,10 @@ describe('Keşfet durumu ve adres', () => {
     // Kaldırma ve yıl temizleme "eklenen" sayılmaz.
     expect(addedFilter(after, before)).toBeNull();
     expect(addedFilter(read('yil=1990-'), read(''))).toBeNull();
+    const theaters = addedFilter(read(''), read('vizyon=1'));
+    expect(theaters).toEqual({ kind: 'theaters' });
+    expect(filterLabel(read('vizyon=1'), theaters!, filters)).toBe('Vizyonda');
+    expect(removeFilter(read('vizyon=1'), theaters!)).toEqual(read(''));
     const years = addedFilter(read(''), read('yil=1990-2000'));
     expect(years).toEqual({ kind: 'years' });
     expect(filterLabel(read('yil=1990-2000'), years!, filters)).toBe('1990–2000');

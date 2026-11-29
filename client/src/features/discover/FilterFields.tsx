@@ -27,7 +27,21 @@ export function FilterFields({ state, filters, onChange }: FilterFieldsProps) {
           onChange({ ...state, providers: toggle(state.providers, slug, on) })
         }
       />
-      <LocalSwitch checked={state.local} onChange={(local) => onChange({ ...state, local })} />
+      <div>
+        {/* Vizyon yalnız filmde var; dizide anahtar hiç görünmez. */}
+        {state.type === 'movie' && (
+          <Switch
+            label="Yalnız vizyondakiler"
+            checked={state.inTheaters}
+            onChange={(inTheaters) => onChange({ ...state, inTheaters })}
+          />
+        )}
+        <Switch
+          label="Yalnız yerli yapımlar"
+          checked={state.local}
+          onChange={(local) => onChange({ ...state, local })}
+        />
+      </div>
       <YearRange
         from={state.from}
         to={state.to}
@@ -82,10 +96,18 @@ function ChipGroup({
   );
 }
 
-function LocalSwitch({ checked, onChange }: { checked: boolean; onChange: (on: boolean) => void }) {
+function Switch({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (on: boolean) => void;
+}) {
   return (
     <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4">
-      <span>Yalnız yerli yapımlar</span>
+      <span>{label}</span>
       <input
         type="checkbox"
         role="switch"

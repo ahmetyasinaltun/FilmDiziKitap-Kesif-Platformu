@@ -39,20 +39,35 @@ export function whereLine(watch: WatchProviders | null, inTheaters: boolean): st
   return 'Platform bilgisi yok';
 }
 
-/** "2019 · 133 dk · 16+ · Komedi, Gerilim, Dram" */
-export function metaLine(title: TitleDetail): string {
+/** Vizyon bilgisi film detayından gelir: sunucu Türkiye gösterim tarihine bakar. */
+export const isInTheaters = (detail: TitleDetail | undefined): boolean =>
+  detail?.type === 'movie' && detail.inTheaters;
+
+/** Künyede en fazla bu kadar tür yazılır. */
+const MAX_GENRES = 3;
+
+/**
+ * Künyenin parçaları: ["2019", "133 dk", "16+"] ve ilk üç tür. Detay sayfası türleri Keşfet
+ * bağlantısı olarak yazar, vitrin düz metin olarak (`metaLine`).
+ */
+export function metaParts(title: TitleDetail) {
   const length =
     title.type === 'movie'
       ? title.runtime
         ? `${title.runtime}\u00A0dk`
         : null
       : `${title.seasonCount}\u00A0sezon`;
-  const genres = title.genres
-    .slice(0, 3)
-    .map((genre) => genre.name)
-    .join(', ');
+  const facts = [title.year != null ? String(title.year) : null, length, title.certification];
 
-  return [title.year, length, title.certification, genres || null]
-    .filter((part) => part !== null && part !== undefined)
-    .join(' · ');
+  return {
+    facts: facts.filter((part) => part !== null),
+    genres: title.genres.slice(0, MAX_GENRES),
+  };
+}
+
+/** "2019 · 133 dk · 16+ · Komedi, Gerilim, Dram" */
+export function metaLine(title: TitleDetail): string {
+  const { facts, genres } = metaParts(title);
+  const genreText = genres.map((genre) => genre.name).join(', ');
+  return [...facts, ...(genreText ? [genreText] : [])].join(' · ');
 }

@@ -1,7 +1,12 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import {
+  infiniteQueryOptions,
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+} from '@tanstack/react-query';
 import { apiFetch } from '../../lib/api';
-import type { DiscoverFilters, Paginated, TitleSummary } from '../../lib/content';
-import { apiParams, type DiscoverState } from './discover-state';
+import type { DiscoverFilters, DiscoverType, Paginated, TitleSummary } from '../../lib/content';
+import { apiParams, discoverState, type DiscoverState } from './discover-state';
 
 const STALE = 30 * 60 * 1000;
 const DAY = 24 * 60 * 60 * 1000;
@@ -14,17 +19,14 @@ export function useTrending() {
   });
 }
 
-function usePaginatedList(name: string) {
+/** "En iyi filmler" ve "En iyi diziler": ağırlıklı TMDB puanıyla sıralı, sunucuda günlük. */
+export function useBestTitles(type: DiscoverType) {
   return useQuery({
-    queryKey: ['discover', name],
-    queryFn: () => apiFetch<Paginated<TitleSummary>>(`/discover/${name}`),
-    select: (page) => page.results,
+    queryKey: ['discover', 'best', type],
+    queryFn: () => apiFetch<TitleSummary[]>(`/discover/best?type=${type}`),
     staleTime: STALE,
   });
 }
-
-export const useNowPlaying = () => usePaginatedList('now-playing');
-export const usePopularTv = () => usePaginatedList('popular-tv');
 
 /** Keşfet panelindeki tür ve platform adları. Sabit tablo, gün boyu taze sayılır. */
 export function useDiscoverFilters() {
@@ -35,14 +37,9 @@ export function useDiscoverFilters() {
   });
 }
 
-/**
- * Keşfet listesi, "Daha fazla göster" ile sayfa sayfa. Süzgeç değişirken eski sonuçlar soluk
- * durur, sayfa boşalıp dolmaz. Paneldeki canlı sayaç da aynı anahtarı kullanır: "53 filmi
- * göster"e basınca liste önbellekten anında gelir.
- */
-export function useDiscoverTitles(state: DiscoverState, { enabled = true } = {}) {
+function discoverTitlesOptions(state: DiscoverState) {
   const params = apiParams(state);
-  return useInfiniteQuery({
+  return infiniteQueryOptions({
     queryKey: ['discover', 'titles', params.toString()],
     queryFn: ({ pageParam }) => {
       const page = new URLSearchParams(params);
@@ -52,7 +49,29 @@ export function useDiscoverTitles(state: DiscoverState, { enabled = true } = {})
     initialPageParam: 1,
     getNextPageParam: (last) => (last.page < last.totalPages ? last.page + 1 : undefined),
     staleTime: STALE,
+  });
+}
+
+/**
+ * Keşfet listesi, "Daha fazla göster" ile sayfa sayfa. Süzgeç değişirken eski sonuçlar soluk
+ * durur, sayfa boşalıp dolmaz. Paneldeki canlı sayaç da aynı anahtarı kullanır: "53 filmi
+ * göster"e basınca liste önbellekten anında gelir.
+ */
+export function useDiscoverTitles(state: DiscoverState, { enabled = true } = {}) {
+  return useInfiniteQuery({
+    ...discoverTitlesOptions(state),
     placeholderData: keepPreviousData,
     enabled,
+  });
+}
+
+/**
+ * Ana sayfa satırı: Keşfet listesinin ilk sayfası, aynı önbellek anahtarıyla. "Tümünü gör"e
+ * basınca Keşfet aynı yapımlarla anında açılır ve satır listenin başıyla birebir aynıdır.
+ */
+export function useDiscoverRow(...args: Parameters<typeof discoverState>) {
+  return useInfiniteQuery({
+    ...discoverTitlesOptions(discoverState(...args)),
+    select: (data) => data.pages[0]?.results ?? [],
   });
 }

@@ -61,6 +61,8 @@ export interface Paginated<T> {
 export interface Genre {
   id: number;
   name: string;
+  /** Keşfet'teki kısa adı (`/kesfet?tur=gerilim`); Keşfet'te sunulmayan türde null */
+  slug: string | null;
 }
 
 /** Sadece YouTube videoları; `key` ile https://www.youtube.com/watch?v={key} */
@@ -134,6 +136,8 @@ interface TitleDetailBase extends ContentSummary {
 export interface MovieDetail extends TitleDetailBase {
   type: 'movie';
   releaseDate: string | null;
+  /** Türkiye'de son altı hafta içinde vizyona girdiyse (Keşfet'teki "Sinemalarda" ile aynı kural) */
+  inTheaters: boolean;
   /** Dakika */
   runtime: number | null;
   directors: CrewMember[];
