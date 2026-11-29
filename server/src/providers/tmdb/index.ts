@@ -10,7 +10,7 @@ import type {
   SeasonDetail,
   TvDetail,
 } from '../../domain/content.js';
-import type { DiscoverQuery, DiscoverType } from '../../domain/discover.js';
+import type { TitleQuery, TitleType } from '../../domain/discover.js';
 import { cached } from '../../lib/api-cache.js';
 import {
   demoteFewVotes,
@@ -181,7 +181,7 @@ const MAX_PAGES = 500;
  * Anahtar TMDB'ye giden parametrelerden kurulur; "en yeni" ve "sinemalarda" bugünün tarihini
  * taşıdığı için önbellekleri her gün yenilenir. Sahne görseli küçük perde kartı içindir.
  */
-export function discoverTitles(query: DiscoverQuery): Promise<Paginated<ContentSummary>> {
+export function discoverTitles(query: TitleQuery): Promise<Paginated<ContentSummary>> {
   const params = discoverParams(query, todayInTurkey());
   const cacheKey = key('discover', query.type, new URLSearchParams(params).toString());
   const options = { withBackdrop: true };
@@ -213,7 +213,7 @@ const BEST_LIMIT = 20;
  * Tüm zamanların en iyileri, ağırlıklı TMDB puanıyla (`ranking.ts`). Havuz 6 istekle kurulur ve
  * günde bir yenilenir: bu liste haftalar içinde bile neredeyse hiç değişmiyor.
  */
-export function getBestTitles(type: DiscoverType): Promise<ContentSummary[]> {
+export function getBestTitles(type: TitleType): Promise<ContentSummary[]> {
   return cached(key('best', type), { ttl: DAY }, async () => {
     const requests = poolRequests(type);
     if (type === 'movie') {

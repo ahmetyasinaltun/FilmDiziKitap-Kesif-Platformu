@@ -22,6 +22,7 @@ vi.mock('../providers/openlibrary/index.js', () => ({
   searchBooks: vi.fn(),
   getTrendingBooks: vi.fn(),
   getTurkishLiterature: vi.fn(),
+  discoverBooks: vi.fn(),
   getAuthor: vi.fn(),
 }));
 vi.mock('../providers/googlebooks/index.js', () => ({ findTurkishVolume: vi.fn() }));
@@ -193,6 +194,7 @@ describe('GET /api/discover/filters', () => {
       name: 'Aksiyon ve Macera',
     });
     expect(res.body.providers).toContainEqual({ slug: 'disney-plus', name: 'Disney+' });
+    expect(res.body.genres.book).toContainEqual({ slug: 'polisiye', name: 'Polisiye ve Gerilim' });
   });
 });
 
@@ -252,6 +254,43 @@ describe('GET /api/discover/titles', () => {
       providers: ['Geçersiz platform: exxen'],
       from: ['Başlangıç yılı bitiş yılından sonra olamaz.'],
     });
+    expect(tmdb.discoverTitles).not.toHaveBeenCalled();
+  });
+
+  it('kitabı Open Library’ye yönlendirir, TMDB’ye gitmez', async () => {
+    vi.mocked(openLibrary.discoverBooks).mockResolvedValue(emptyPage);
+
+    const res = await request(app).get(
+      '/api/discover/titles?type=book&genres=korku,turk-edebiyati&sort=editions&page=2',
+    );
+
+    expect(res.status).toBe(200);
+    expect(openLibrary.discoverBooks).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'book',
+        genres: ['korku', 'turk-edebiyati'],
+        sort: 'editions',
+        page: 2,
+      }),
+    );
+    expect(tmdb.discoverTitles).not.toHaveBeenCalled();
+  });
+
+  it('kitapta film süzgeçlerini ve puan sırasını, filmde baskı sırasını reddeder', async () => {
+    const book = await request(app).get(
+      '/api/discover/titles?type=book&providers=netflix&sort=rating&genres=gerilim',
+    );
+    expect(book.status).toBe(400);
+    expect(book.body.error.fields).toEqual({
+      genres: ['Geçersiz tür: gerilim'],
+      sort: ['Kitaplarda puan sırası yok.'],
+      type: ['Kitaplarda yalnız tür ve sıralama süzgeci var.'],
+    });
+
+    const movie = await request(app).get('/api/discover/titles?type=movie&sort=editions');
+    expect(movie.status).toBe(400);
+    expect(movie.body.error.fields).toEqual({ sort: ['Baskı sırası yalnız kitaplarda var.'] });
+    expect(openLibrary.discoverBooks).not.toHaveBeenCalled();
     expect(tmdb.discoverTitles).not.toHaveBeenCalled();
   });
 

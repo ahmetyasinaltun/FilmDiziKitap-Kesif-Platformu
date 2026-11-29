@@ -28,19 +28,39 @@ import { formatInteger } from '../lib/format';
 const grid = 'grid grid-cols-3 gap-x-3 gap-y-6 sm:grid-cols-4 sm:gap-x-4 lg:gap-x-5 xl:grid-cols-5';
 const SKELETON_COUNT = 15;
 
-const TYPES: DiscoverType[] = ['movie', 'tv'];
+const TYPES: DiscoverType[] = ['movie', 'tv', 'book'];
+
+const PAGE_TITLES: Record<DiscoverType, string> = {
+  movie: 'Filmleri keşfet',
+  tv: 'Dizileri keşfet',
+  book: 'Kitapları keşfet',
+};
 
 function statusText(state: DiscoverState, total: number): string {
   const noun = TYPE_NOUNS[state.type].one;
   if (filterCount(state) === 0) {
-    if (state.sort === 'popular') return `Şu an en popüler ${noun}ler`;
+    if (state.sort === 'popular') {
+      // Kitapta popülerlik okuma listesi sayısı, anlık değil: "şu an" denmez.
+      return state.type === 'book' ? 'En popüler kitaplar' : `Şu an en popüler ${noun}ler`;
+    }
     if (state.sort === 'rating') return `TMDB puanı en yüksek ${noun}ler`;
+    if (state.sort === 'editions') return 'En çok baskı yapan kitaplar';
     return `En yeni ${noun}ler`;
   }
-  const order = { popular: '', rating: ', TMDB puanına göre', new: ', en yeniden eskiye' }[
-    state.sort
-  ];
+  const order = {
+    popular: '',
+    rating: ', TMDB puanına göre',
+    editions: ', baskı sayısına göre',
+    new: ', en yeniden eskiye',
+  }[state.sort];
   return `${formatInteger(total)} ${noun}${order}`;
+}
+
+/** Sıralamanın ya da listenin sınırı: kullanıcı neden bazı yapımları görmediğini bilsin. */
+function listNote(state: DiscoverState): string | null {
+  if (state.type === 'book') return 'Yalnız Türkçe baskısı olan kitaplar.';
+  if (state.sort === 'rating') return 'Yalnız yeterince oy almış yapımlar sıralanır.';
+  return null;
 }
 
 export function DiscoverPage({ type }: { type: DiscoverType }) {
@@ -61,11 +81,12 @@ export function DiscoverPage({ type }: { type: DiscoverType }) {
 
   return (
     <div className="perde-width page-gutter pt-4 sm:pt-8">
-      <title>{pageTitle(type === 'movie' ? 'Filmleri keşfet' : 'Dizileri keşfet')}</title>
+      <title>{pageTitle(PAGE_TITLES[type])}</title>
 
-      <div className="flex items-center justify-between gap-4">
+      {/* Üç sekme 320px'te başlığın yanına sığmaz; alt satıra iner, taşmaz. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <h1 className="font-display text-[2.5rem] leading-[1.05] sm:text-[3.5rem]">Keşfet</h1>
-        <nav aria-label="Film ya da dizi">
+        <nav aria-label="Film, dizi ya da kitap">
           <ul className="flex gap-1">
             {TYPES.map((item) => (
               <li key={item}>
@@ -141,7 +162,11 @@ export function DiscoverPage({ type }: { type: DiscoverType }) {
                 </span>
               )}
             </button>
-            <SortSelect value={state.sort} onChange={(sort) => update({ ...state, sort })} />
+            <SortSelect
+              type={type}
+              value={state.sort}
+              onChange={(sort) => update({ ...state, sort })}
+            />
           </div>
 
           {filters.data && count > 0 && (
@@ -156,13 +181,10 @@ export function DiscoverPage({ type }: { type: DiscoverType }) {
                 {/* Sonuç yoksa aşağıdaki boş durum konuşur; "0 film" ikinci kez söylemez. */}
                 {titles.isSuccess && total > 0 ? statusText(state, total) : ' '}
               </p>
-              {state.sort === 'rating' && (
-                <p className="text-sm text-light-dim">
-                  Yalnız yeterince oy almış yapımlar sıralanır.
-                </p>
-              )}
+              {listNote(state) && <p className="text-sm text-light-dim">{listNote(state)}</p>}
             </div>
             <SortSelect
+              type={type}
               value={state.sort}
               onChange={(sort) => update({ ...state, sort })}
               className="max-lg:hidden"

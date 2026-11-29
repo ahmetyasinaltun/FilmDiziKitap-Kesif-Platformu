@@ -11,14 +11,20 @@ interface FilterFieldsProps {
 }
 
 export function FilterFields({ state, filters, onChange }: FilterFieldsProps) {
+  const genres = (
+    <ChipGroup
+      legend="Tür"
+      options={filters.genres[state.type]}
+      selected={state.genres}
+      onToggle={(slug, on) => onChange({ ...state, genres: toggle(state.genres, slug, on) })}
+    />
+  );
+  // Kitapta platform, yerli, vizyon ve yıl yok: Open Library'de bu bilgiler güvenilir değil.
+  if (state.type === 'book') return <div className="space-y-7">{genres}</div>;
+
   return (
     <div className="space-y-7">
-      <ChipGroup
-        legend="Tür"
-        options={filters.genres[state.type]}
-        selected={state.genres}
-        onToggle={(slug, on) => onChange({ ...state, genres: toggle(state.genres, slug, on) })}
-      />
+      {genres}
       <ChipGroup
         legend="Platform"
         options={filters.providers}

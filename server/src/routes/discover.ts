@@ -5,13 +5,20 @@ import {
   DISCOVER_TYPES,
   GENRES,
   isGenreOf,
+  isSortOf,
+  isTitleQuery,
   PROVIDERS,
+  TITLE_TYPES,
   type DiscoverFilters,
   type DiscoverQuery,
   type ProviderSlug,
 } from '../domain/discover.js';
 import { publicCache } from '../middleware/cache-control.js';
-import { getTrendingBooks, getTurkishLiterature } from '../providers/openlibrary/index.js';
+import {
+  discoverBooks,
+  getTrendingBooks,
+  getTurkishLiterature,
+} from '../providers/openlibrary/index.js';
 import {
   discoverTitles,
   getBestTitles,
@@ -43,7 +50,7 @@ discoverRouter.get('/showcase', publicCache(3600), async (_req, res) => {
   res.json(await getShowcase());
 });
 
-const bestQuery = z.object({ type: z.enum(DISCOVER_TYPES).default('movie') });
+const bestQuery = z.object({ type: z.enum(TITLE_TYPES).default('movie') });
 
 /** "En iyi filmler" ve "En iyi diziler" rafları: ağırlıklı TMDB puanı, günde bir yenilenir. */
 discoverRouter.get('/best', publicCache(6 * 3600), async (req, res) => {
@@ -107,6 +114,29 @@ const titlesQuery = pageQuery
         });
       }
     }
+    if (!isSortOf(query.type, query.sort)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['sort'],
+        message:
+          query.type === 'book'
+            ? 'Kitaplarda puan sırası yok.'
+            : 'Baskı sırası yalnız kitaplarda var.',
+      });
+    }
+    // Kitapta yalnız tür ve sıralama var; diğer süzgeçler sessizce düşseydi liste yanıltırdı.
+    const titleOnly =
+      query.providers.length > 0 ||
+      query.local ||
+      query.from !== undefined ||
+      query.to !== undefined;
+    if (query.type === 'book' && titleOnly) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['type'],
+        message: 'Kitaplarda yalnız tür ve sıralama süzgeci var.',
+      });
+    }
     if (query.inTheaters && query.type !== 'movie') {
       ctx.addIssue({
         code: 'custom',
@@ -137,7 +167,13 @@ const titlesQuery = pageQuery
 /**
  * Keşfet listesi: `?type=movie&genres=gerilim,dram&providers=netflix&local=true&inTheaters=true
  * &from=1990&to=2020&sort=rating&page=1`. Aynı gruptan birden çok değer "herhangi biri", gruplar arası "ve".
+ * Kitap: `?type=book&genres=polisiye,korku&sort=editions` (Open Library, yalnız Türkçe baskılar).
  */
 discoverRouter.get('/titles', publicCache(3600), async (req, res) => {
-  res.json(await discoverTitles(titlesQuery.parse(req.query)));
+  const query = titlesQuery.parse(req.query);
+  if (isTitleQuery(query)) {
+    res.json(await discoverTitles(query));
+    return;
+  }
+  res.json(await discoverBooks({ ...query, type: 'book' }));
 });

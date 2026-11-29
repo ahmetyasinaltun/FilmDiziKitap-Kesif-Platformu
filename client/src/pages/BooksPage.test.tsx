@@ -41,6 +41,19 @@ function mockShelf() {
   mockApi({
     'GET /discover/books/turkish-literature': { body: shelf },
     'GET /discover/books/trending': { body: [] },
+    'GET /discover/filters': {
+      body: {
+        genres: {
+          movie: [],
+          tv: [],
+          book: [
+            { slug: 'turk-edebiyati', name: 'Türk Edebiyatı' },
+            { slug: 'polisiye', name: 'Polisiye ve Gerilim' },
+          ],
+        },
+        providers: [],
+      },
+    },
     ...Object.fromEntries(shelf.map((item) => [`GET /books/${item.id}`, { body: detail(item) }])),
   });
 }
@@ -78,5 +91,21 @@ describe('kitap vitrini', () => {
     expect(tomorrow.featured).not.toBe(today.featured);
     expect(tomorrow.queue).toEqual([...today.queue.slice(1), today.queue[0]]);
     expect(tomorrow.queue[0]).toBe(`${tomorrow.featured}: ayrıntılara git`);
+  });
+});
+
+describe('türe göre gez', () => {
+  it('her tür Keşfet’in kitap sekmesini o türle açar', async () => {
+    mockShelf();
+    renderApp(routes, '/kitap');
+
+    const section = await screen.findByRole('region', { name: 'Türe göre gez' });
+    expect(within(section).getByRole('link', { name: 'Polisiye ve Gerilim' })).toHaveAttribute(
+      'href',
+      '/kesfet/kitap?tur=polisiye',
+    );
+    expect(
+      within(section).getByRole('link', { name: 'Tümünü gör: Türe göre gez' }),
+    ).toHaveAttribute('href', '/kesfet/kitap');
   });
 });

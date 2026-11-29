@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DiscoverQuery } from '../../domain/discover.js';
+import type { TitleQuery } from '../../domain/discover.js';
 import {
   discoverParams,
   genreOption,
@@ -9,7 +9,7 @@ import {
 } from './discover.js';
 
 const TODAY = '2026-11-28';
-const query = (patch: Partial<DiscoverQuery> = {}): DiscoverQuery => ({
+const query = (patch: Partial<TitleQuery> = {}): TitleQuery => ({
   type: 'movie',
   genres: [],
   providers: [],

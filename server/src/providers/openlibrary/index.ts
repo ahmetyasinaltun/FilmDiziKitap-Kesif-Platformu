@@ -4,9 +4,11 @@
  * Türkçe baskılar ve kapaklar da buradan gelir.
  */
 import type { AuthorDetail, ContentSummary, Paginated } from '../../domain/content.js';
+import type { BookQuery } from '../../domain/discover.js';
 import { cached } from '../../lib/api-cache.js';
 import { ProviderError } from '../../lib/http.js';
 import { olGet } from './client.js';
+import { BOOK_PAGE_SIZE, bookSearchParams } from './discover.js';
 import {
   dedupeBooks,
   olid,
@@ -101,6 +103,24 @@ export function getTurkishLiterature(): Promise<ContentSummary[]> {
       0,
       PAGE_SIZE,
     );
+  });
+}
+
+/**
+ * Keşfet'in kitap sekmesi: türe göre, Türkçe baskısı olan eserler (`discover.ts`). Open Library
+ * geniş aramalarda yavaş (ölçümde 2-10 sn); okur ve baskı sayıları yavaş değiştiği için bir gün
+ * önbellekte kalır.
+ */
+export function discoverBooks(query: BookQuery): Promise<Paginated<ContentSummary>> {
+  const params = bookSearchParams(query);
+  return cached(key('discover', new URLSearchParams(params).toString()), { ttl: DAY }, async () => {
+    const raw = await search(params);
+    return {
+      page: query.page,
+      totalPages: Math.ceil(raw.numFound / BOOK_PAGE_SIZE),
+      totalResults: raw.numFound,
+      results: dedupeBooks(raw.docs.map(toBookSummary)),
+    };
   });
 }
 

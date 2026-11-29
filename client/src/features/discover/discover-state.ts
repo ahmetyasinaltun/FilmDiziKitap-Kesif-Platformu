@@ -3,7 +3,8 @@ import type { DiscoverFilters, DiscoverSort, DiscoverType } from '../../lib/cont
 /**
  * Keşfet'in durumu adreste durur; bağlantı paylaşılabilir, detaydan geri dönünce süzgeçler
  * yerinde olur: `/kesfet/dizi?tur=dram&tur=suc&platform=netflix&yerli=1&yil=1990-2020&sira=puan`.
- * Vizyondakiler yalnız filmde: `/kesfet?vizyon=1`.
+ * Vizyondakiler yalnız filmde: `/kesfet?vizyon=1`. Kitapta yalnız tür ve sıralama var:
+ * `/kesfet/kitap?tur=polisiye&sira=baski`.
  * Aynı gruptan birden çok değer tekrar eden parametredir; virgül adreste `%2C` olurdu.
  */
 export interface DiscoverState {
@@ -21,19 +22,44 @@ export interface DiscoverState {
 export const DISCOVER_PATHS: Record<DiscoverType, string> = {
   movie: '/kesfet',
   tv: '/kesfet/dizi',
+  book: '/kesfet/kitap',
 };
 
-/** Sabit isimler; Türkçe ekleri elle yazılabiliyor ("filmi", "diziyi"). */
+/** Sabit isimler; Türkçe ekleri elle yazılabiliyor ("filmi", "diziyi", "kitabı"). */
 export const TYPE_NOUNS = {
   movie: { one: 'film', accusative: 'filmi', label: 'Film' },
   tv: { one: 'dizi', accusative: 'diziyi', label: 'Dizi' },
+  book: { one: 'kitap', accusative: 'kitabı', label: 'Kitap' },
 } as const;
 
-export const SORTS: { value: DiscoverSort; param: string | null; label: string }[] = [
+export interface SortOption {
+  value: DiscoverSort;
+  /** Adresteki değer (`?sira=puan`); varsayılan sıralama adrese yazılmaz */
+  param: string | null;
+  label: string;
+}
+
+const TITLE_SORTS: SortOption[] = [
   { value: 'popular', param: null, label: 'Popüler' },
   { value: 'rating', param: 'puan', label: 'TMDB puanı' },
   { value: 'new', param: 'yeni', label: 'En yeni' },
 ];
+
+/** Kitapta okur puanı yok (Open Library'de 2-6 oy); popüler, okuma listesi sayısıdır. */
+const BOOK_SORTS: SortOption[] = [
+  { value: 'popular', param: null, label: 'Popüler' },
+  { value: 'editions', param: 'baski', label: 'En çok baskı' },
+  { value: 'new', param: 'yeni', label: 'En yeni' },
+];
+
+export function sortsFor(type: DiscoverType): SortOption[] {
+  return type === 'book' ? BOOK_SORTS : TITLE_SORTS;
+}
+
+/** O sekmede olmayan sıralama varsayılana döner (filmden kitaba geçerken "TMDB puanı" gibi). */
+function sortIn(type: DiscoverType, sort: DiscoverSort): DiscoverSort {
+  return sortsFor(type).some((option) => option.value === sort) ? sort : 'popular';
+}
 
 export const MIN_YEAR = 1900;
 
@@ -47,7 +73,10 @@ function yearOf(text: string | undefined): number | null {
 
 export function readState(type: DiscoverType, params: URLSearchParams): DiscoverState {
   const [from, to] = (params.get('yil') ?? '').split('-');
-  return {
+  const sort =
+    sortsFor(type).find((option) => option.param !== null && option.param === params.get('sira'))
+      ?.value ?? 'popular';
+  const state: DiscoverState = {
     type,
     genres: unique(params.getAll('tur')),
     providers: unique(params.getAll('platform')),
@@ -56,10 +85,14 @@ export function readState(type: DiscoverType, params: URLSearchParams): Discover
     inTheaters: type === 'movie' && params.get('vizyon') === '1',
     from: yearOf(from),
     to: yearOf(to),
-    sort:
-      SORTS.find((sort) => sort.param !== null && sort.param === params.get('sira'))?.value ??
-      'popular',
+    sort,
   };
+  // Kitapta yalnız tür ve sıralama var; elle yazılmış film süzgeçleri yok sayılır.
+  return type === 'book' ? withoutTitleFilters(state) : state;
+}
+
+function withoutTitleFilters(state: DiscoverState): DiscoverState {
+  return { ...state, providers: [], local: false, inTheaters: false, from: null, to: null };
 }
 
 export function writeParams(state: DiscoverState): URLSearchParams {
@@ -71,7 +104,7 @@ export function writeParams(state: DiscoverState): URLSearchParams {
   if (state.from !== null || state.to !== null) {
     params.set('yil', `${state.from ?? ''}-${state.to ?? ''}`);
   }
-  const sort = SORTS.find((item) => item.value === state.sort)?.param;
+  const sort = sortsFor(state.type).find((item) => item.value === state.sort)?.param;
   if (sort) params.set('sira', sort);
   return params;
 }
@@ -135,13 +168,16 @@ export function switchType(
   filters: DiscoverFilters | undefined,
 ): DiscoverState {
   const available = new Set(filters?.genres[type].map((genre) => genre.slug) ?? []);
-  return {
+  const next: DiscoverState = {
     ...state,
     type,
+    // Ortak türler korunur: Film'de "Korku" seçiliyken Kitap'a geçen korku kitaplarını görür.
     genres: state.genres.filter((slug) => available.has(slug)),
     // Dizide vizyon yok; filme dönünce de kendiliğinden geri gelmez.
     inTheaters: type === 'movie' && state.inTheaters,
+    sort: sortIn(type, state.sort),
   };
+  return type === 'book' ? withoutTitleFilters(next) : next;
 }
 
 export function toggle(values: string[], value: string, on: boolean): string[] {

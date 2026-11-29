@@ -22,6 +22,10 @@ const filters: DiscoverFilters = {
       { slug: 'gerilim', name: 'Gerilim' },
     ],
     tv: [{ slug: 'dram', name: 'Dram' }],
+    book: [
+      { slug: 'polisiye', name: 'Polisiye ve Gerilim' },
+      { slug: 'korku', name: 'Korku' },
+    ],
   },
   providers: [{ slug: 'netflix', name: 'Netflix' }],
 };
@@ -93,7 +97,52 @@ describe('Keşfet durumu ve adres', () => {
     expect(switchType(tv, 'movie', filters).inTheaters).toBe(false);
   });
 
+  it('kitapta yalnız tür ve kitap sıralamaları; elle yazılmış film süzgeçleri yok sayılır', () => {
+    const book = readState(
+      'book',
+      new URLSearchParams('tur=korku&platform=netflix&yerli=1&yil=1990-&sira=baski'),
+    );
+    expect(book).toMatchObject({
+      genres: ['korku'],
+      providers: [],
+      local: false,
+      from: null,
+      sort: 'editions',
+    });
+    expect(writeParams(book).toString()).toBe('tur=korku&sira=baski');
+    expect(Object.fromEntries(apiParams(book))).toEqual({
+      type: 'book',
+      sort: 'editions',
+      genres: 'korku',
+    });
+    // Filmde "baskı", kitapta "puan" sırası yok: varsayılana döner.
+    expect(read('sira=baski').sort).toBe('popular');
+    expect(readState('book', new URLSearchParams('sira=puan')).sort).toBe('popular');
+  });
+
+  it('filmden kitaba geçerken ortak tür kalır, film süzgeçleri ve puan sırası düşer', () => {
+    const movie = read('tur=gerilim&tur=korku&platform=netflix&yerli=1&yil=1990-2020&sira=puan');
+    const withKorku: DiscoverFilters = {
+      ...filters,
+      genres: {
+        ...filters.genres,
+        movie: [...filters.genres.movie, { slug: 'korku', name: 'Korku' }],
+      },
+    };
+    expect(switchType(movie, 'book', withKorku)).toEqual({
+      type: 'book',
+      genres: ['korku'],
+      providers: [],
+      local: false,
+      inTheaters: false,
+      from: null,
+      to: null,
+      sort: 'popular',
+    });
+  });
+
   it('başka sayfalardan Keşfet bağlantısı kurar', () => {
+    expect(discoverLink('book', { genres: ['polisiye'] })).toBe('/kesfet/kitap?tur=polisiye');
     expect(discoverLink('movie')).toBe('/kesfet');
     expect(discoverLink('movie', { inTheaters: true })).toBe('/kesfet?vizyon=1');
     expect(discoverLink('tv', { genres: ['aksiyon-macera'] })).toBe(
