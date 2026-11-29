@@ -5,14 +5,14 @@
 import {
   GENRES,
   type DiscoverOption,
-  type DiscoverQuery,
-  type DiscoverSort,
-  type DiscoverType,
   type GenreSlug,
   type ProviderSlug,
+  type TitleQuery,
+  type TitleSort,
+  type TitleType,
 } from '../../domain/discover.js';
 
-const GENRE_IDS: { [T in DiscoverType]: Record<GenreSlug<T>, number> } = {
+const GENRE_IDS: { [T in TitleType]: Record<GenreSlug<T>, number> } = {
   movie: {
     aksiyon: 28,
     komedi: 35,
@@ -61,12 +61,12 @@ const PROVIDER_IDS: Record<ProviderSlug, number> = {
 };
 
 /** TMDB tür kimliğinden Keşfet'teki türe: detay sayfasındaki tür bağlantıları için. */
-const GENRE_OPTIONS: Record<DiscoverType, Map<number, DiscoverOption>> = {
+const GENRE_OPTIONS: Record<TitleType, Map<number, DiscoverOption>> = {
   movie: byTmdbId('movie'),
   tv: byTmdbId('tv'),
 };
 
-function byTmdbId(type: DiscoverType): Map<number, DiscoverOption> {
+function byTmdbId(type: TitleType): Map<number, DiscoverOption> {
   const ids: Partial<Record<string, number>> = GENRE_IDS[type];
   return new Map(
     GENRES[type].flatMap((genre) => {
@@ -81,7 +81,7 @@ function byTmdbId(type: DiscoverType): Map<number, DiscoverOption> {
  * diyor, Keşfet çipi "Bilim Kurgu"; tıklanan ad ile açılan süzgeç aynı olmalı. Keşfet'te
  * sunulmayan türde (TV filmi, talk show) null: o tür TMDB adıyla, bağlantısız kalır.
  */
-export function genreOption(type: DiscoverType, tmdbId: number): DiscoverOption | null {
+export function genreOption(type: TitleType, tmdbId: number): DiscoverOption | null {
   return GENRE_OPTIONS[type].get(tmdbId) ?? null;
 }
 
@@ -119,7 +119,7 @@ export function isInTheaters(releaseDates: string[], today: string): boolean {
  * - Türkçe yapımlarda oy çok daha az (200'den fazla oy alan Türk filmi 25 tane); tek bir eşik
  *   onları yok ederdi, yerli süzgecinde eşik düşer.
  */
-const MIN_VOTES: Record<DiscoverSort, Record<DiscoverType, { all: number; local: number }>> = {
+const MIN_VOTES: Record<TitleSort, Record<TitleType, { all: number; local: number }>> = {
   popular: { movie: { all: 20, local: 5 }, tv: { all: 20, local: 5 } },
   rating: { movie: { all: 2500, local: 100 }, tv: { all: 1500, local: 30 } },
   new: { movie: { all: 10, local: 3 }, tv: { all: 10, local: 3 } },
@@ -130,7 +130,7 @@ const MIN_VOTES: Record<DiscoverSort, Record<DiscoverType, { all: number; local:
  * en yeni sıralamada eşik yok, yoksa vizyondaki film listeden düşerdi. Puan sıralamasında 30 oy:
  * 63 filmin 23'ü kalıyor, 1 oyla 10 alan film başa geçmiyor.
  */
-const THEATER_MIN_VOTES: Record<DiscoverSort, { all: number; local: number }> = {
+const THEATER_MIN_VOTES: Record<TitleSort, { all: number; local: number }> = {
   popular: { all: 0, local: 0 },
   rating: { all: 30, local: 5 },
   new: { all: 0, local: 0 },
@@ -143,7 +143,7 @@ export function todayInTurkey(now = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(now);
 }
 
-export function discoverParams(query: DiscoverQuery, today: string): Record<string, string> {
+export function discoverParams(query: TitleQuery, today: string): Record<string, string> {
   const date = DATE_FIELD[query.type];
   const inTheaters = query.inTheaters && query.type === 'movie';
   const votes = inTheaters ? THEATER_MIN_VOTES[query.sort] : MIN_VOTES[query.sort][query.type];

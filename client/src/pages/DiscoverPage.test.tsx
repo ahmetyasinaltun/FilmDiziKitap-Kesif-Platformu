@@ -12,6 +12,7 @@ const routes = [
     children: [
       { path: '/kesfet', element: <DiscoverPage key="movie" type="movie" /> },
       { path: '/kesfet/dizi', element: <DiscoverPage key="tv" type="tv" /> },
+      { path: '/kesfet/kitap', element: <DiscoverPage key="book" type="book" /> },
     ],
   },
 ];
@@ -24,6 +25,10 @@ const filters: DiscoverFilters = {
       { slug: 'belgesel', name: 'Belgesel' },
     ],
     tv: [{ slug: 'dram', name: 'Dram' }],
+    book: [
+      { slug: 'polisiye', name: 'Polisiye ve Gerilim' },
+      { slug: 'korku', name: 'Korku' },
+    ],
   },
   providers: [
     { slug: 'netflix', name: 'Netflix' },
@@ -199,6 +204,39 @@ describe('Keşfet', () => {
     expect(router.state.location.search).toBe('');
     expect(await screen.findByText('Şu an en popüler diziler')).toBeInTheDocument();
     expect(screen.queryByRole('switch', { name: 'Yalnız vizyondakiler' })).not.toBeInTheDocument();
+  });
+
+  it('kitap sekmesinde yalnız tür ve kitap sıralamaları var; seçim sunucuya kitap olarak gider', async () => {
+    const api = mockDiscover();
+    const user = userEvent.setup();
+    const { router } = renderApp(routes, '/kesfet/kitap');
+
+    expect(await screen.findByText('Yalnız Türkçe baskısı olan kitaplar.')).toBeInTheDocument();
+    const column = screen.getByRole('complementary', { name: 'Süzgeçler' });
+    await within(column).findByRole('checkbox', { name: 'Korku' });
+    expect(within(column).queryByRole('group', { name: 'Platform' })).not.toBeInTheDocument();
+    expect(within(column).queryByRole('switch')).not.toBeInTheDocument();
+    expect(within(column).queryByRole('group', { name: 'Yıl' })).not.toBeInTheDocument();
+
+    const [sort] = screen.getAllByRole('combobox', { name: 'Sıralama' });
+    expect(
+      within(sort!)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['Popüler', 'En çok baskı', 'En yeni']);
+
+    await user.click(within(column).getByRole('checkbox', { name: 'Korku' }));
+    await user.selectOptions(sort!, 'En çok baskı');
+
+    expect(router.state.location.search).toBe('?tur=korku&sira=baski');
+    await waitFor(() =>
+      expect(titleCalls(api.calls).at(-1)).toEqual({
+        type: 'book',
+        sort: 'editions',
+        genres: 'korku',
+        page: '1',
+      }),
+    );
   });
 
   it('diziye geçerken dizide olmayan türü bırakır, diğer süzgeçleri korur', async () => {

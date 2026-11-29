@@ -31,6 +31,7 @@ export const router = createBrowserRouter([
       { path: '/arama', element: <SearchPage /> },
       { path: '/kesfet', element: <DiscoverPage key="movie" type="movie" /> },
       { path: '/kesfet/dizi', element: <DiscoverPage key="tv" type="tv" /> },
+      { path: '/kesfet/kitap', element: <DiscoverPage key="book" type="book" /> },
       { path: '/giris', element: <AuthPage mode="login" /> },
       { path: '/kayit', element: <AuthPage mode="register" /> },
       { path: '/kutuphane', element: <LibraryPage /> },

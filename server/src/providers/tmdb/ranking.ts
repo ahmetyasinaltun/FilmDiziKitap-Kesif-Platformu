@@ -7,7 +7,7 @@
  * (1.479 oyla 9,0) Esaretin Bedeli'nin (31.959 oyla 8,7) üstüne çıkıyordu. Ağırlıklı puanda
  * az oylu yapımın puanı ortalamaya doğru çekilir, çok oylu yapımınki olduğu gibi kalır.
  */
-import type { DiscoverType } from '../../domain/discover.js';
+import type { TitleType } from '../../domain/discover.js';
 import { EXCLUDED_TV_GENRES } from './discover.js';
 
 export interface WeightSettings {
@@ -22,7 +22,7 @@ export interface WeightSettings {
  * adaylar zaten en iyiler olduğundan onların ortalaması (8,6) az oylu yapımı neredeyse hiç
  * çekmiyordu, 1.032 oylu bir dizi Breaking Bad'in hemen altına çıktı.
  */
-export const WEIGHTS: Record<DiscoverType, WeightSettings> = {
+export const WEIGHTS: Record<TitleType, WeightSettings> = {
   movie: { m: 5000, c: 7 },
   tv: { m: 3000, c: 7 },
 };
@@ -38,10 +38,10 @@ export function weightedRating(rating: number, votes: number, { m, c }: WeightSe
  */
 export const POOL_PAGES = 3;
 const POOL_SORTS = ['vote_average.desc', 'vote_count.desc'] as const;
-const POOL_MIN_VOTES: Record<DiscoverType, number> = { movie: 1000, tv: 500 };
+const POOL_MIN_VOTES: Record<TitleType, number> = { movie: 1000, tv: 500 };
 
 /** Havuz için TMDB `/discover/{type}` istekleri (sayfa başına bir parametre kümesi). */
-export function poolRequests(type: DiscoverType): Record<string, string>[] {
+export function poolRequests(type: TitleType): Record<string, string>[] {
   return POOL_SORTS.flatMap((sort) =>
     Array.from({ length: POOL_PAGES }, (_, index) => ({
       page: String(index + 1),

@@ -18,7 +18,7 @@ import type {
   WatchProvider,
   WatchProviders,
 } from '../../domain/content.js';
-import type { DiscoverType } from '../../domain/discover.js';
+import type { TitleType } from '../../domain/discover.js';
 import { genreOption, isInTheaters, THEATRICAL_TYPES } from './discover.js';
 import type {
   TmdbCountryProviders,
@@ -199,7 +199,7 @@ function pickRecommendations<T>(recommendations: T[] = [], similar: T[] = []): T
 }
 
 /** Tür, Keşfet'teki adı ve kısa adıyla: detay sayfası onu Keşfet bağlantısına çevirir. */
-function toGenres(type: DiscoverType, genres: { id: number; name: string }[]): Genre[] {
+function toGenres(type: TitleType, genres: { id: number; name: string }[]): Genre[] {
   return genres.map((genre) => {
     const option = genreOption(type, genre.id);
     return { id: genre.id, name: option?.name ?? genre.name, slug: option?.slug ?? null };

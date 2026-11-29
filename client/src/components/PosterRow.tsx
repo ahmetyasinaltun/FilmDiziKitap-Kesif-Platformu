@@ -251,7 +251,7 @@ interface RowHeaderProps {
  * kalır ve veri gelince alttaki satırlar kaymaz (Sabit Yuva Kuralı). Eski 36px'lik iskelet
  * çubuğu, 44px'lik bağlantı ve 20px'lik not yüzünden alttaki her şeyi 35px'e kadar itiyordu.
  */
-function RowHeader({ title, headingId, moreTo, note, pending = false }: RowHeaderProps) {
+export function RowHeader({ title, headingId, moreTo, note, pending = false }: RowHeaderProps) {
   if (pending) {
     return (
       <div aria-hidden="true">
