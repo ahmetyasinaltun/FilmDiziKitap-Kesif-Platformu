@@ -1,9 +1,16 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { apiFetch } from '../../lib/api';
 import type {
   ContentRef,
   LibraryEntry,
   LibraryItem,
+  LibrarySort,
   LibraryStatus,
   MediaType,
   Paginated,
@@ -89,8 +96,13 @@ export function useSaveEntry(ref: ContentRef) {
 interface LibraryFilter {
   type?: MediaType;
   status?: LibraryStatus;
+  sort: LibrarySort;
 }
 
+/**
+ * Süzgeç ya da sıra değişirken eski kayıtlar soluk durur (Keşfet'teki gibi): sıra değişince
+ * aynı kayıtlar yer değiştirir, ızgaranın boşalıp iskelete dönmesi gereksiz bir sıçrama olurdu.
+ */
 export function useLibraryList(username: string, filter: LibraryFilter) {
   return useInfiniteQuery({
     queryKey: ['library', 'list', username, filter],
@@ -98,11 +110,13 @@ export function useLibraryList(username: string, filter: LibraryFilter) {
       const params = new URLSearchParams({ page: String(pageParam) });
       if (filter.type) params.set('type', filter.type);
       if (filter.status) params.set('status', filter.status);
+      if (filter.sort !== 'added') params.set('sort', filter.sort);
       return apiFetch<Paginated<LibraryItem>>(
         `/users/${encodeURIComponent(username)}/library?${params}`,
       );
     },
     initialPageParam: 1,
     getNextPageParam: (last) => (last.page < last.totalPages ? last.page + 1 : undefined),
+    placeholderData: keepPreviousData,
   });
 }
