@@ -4,12 +4,14 @@ import { pillLink, smallQuietButton } from '../components/button-styles';
 import { FilterIcon } from '../components/icons';
 import { PosterCard } from '../components/PosterRow';
 import { QueryError } from '../components/QueryError';
+import { SortSelect } from '../components/SortSelect';
 import { ActiveFilters } from '../features/discover/ActiveFilters';
 import {
   clearFilters,
   DISCOVER_PATHS,
   filterCount,
   readState,
+  sortsFor,
   switchType,
   TYPE_NOUNS,
   writeParams,
@@ -17,7 +19,6 @@ import {
 } from '../features/discover/discover-state';
 import { FilterFields } from '../features/discover/FilterFields';
 import { FilterPanel } from '../features/discover/FilterPanel';
-import { SortSelect } from '../features/discover/SortSelect';
 import { useDiscoverFilters, useDiscoverTitles } from '../features/discover/use-discover';
 import { uniqueResults } from '../features/search/use-search';
 import { pageTitle } from '../lib/brand';
@@ -163,7 +164,7 @@ export function DiscoverPage({ type }: { type: DiscoverType }) {
               )}
             </button>
             <SortSelect
-              type={type}
+              options={sortsFor(type)}
               value={state.sort}
               onChange={(sort) => update({ ...state, sort })}
             />
@@ -184,7 +185,7 @@ export function DiscoverPage({ type }: { type: DiscoverType }) {
               {listNote(state) && <p className="text-sm text-light-dim">{listNote(state)}</p>}
             </div>
             <SortSelect
-              type={type}
+              options={sortsFor(type)}
               value={state.sort}
               onChange={(sort) => update({ ...state, sort })}
               className="max-lg:hidden"

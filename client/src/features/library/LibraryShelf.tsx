@@ -2,9 +2,19 @@ import { Link, useSearchParams } from 'react-router';
 import { pillLink, posterGrid, quietButton } from '../../components/button-styles';
 import { PosterCard } from '../../components/PosterRow';
 import { QueryError } from '../../components/QueryError';
-import type { LibraryItem } from '../../lib/content';
-import { STATUS_FILTERS, TYPE_FILTERS, useShelfList } from './shelf-filters';
+import { SortSelect } from '../../components/SortSelect';
+import type { LibraryItem, LibrarySort } from '../../lib/content';
+import { formatInteger } from '../../lib/format';
 import { revealFocused } from '../../lib/reveal-focused';
+import {
+  SORT_OPTIONS,
+  SORT_PARAM,
+  STATUS_FILTERS,
+  TYPE_FILTERS,
+  useShelfList,
+} from './shelf-filters';
+
+type Shelf = ReturnType<typeof useShelfList>;
 
 function itemNote(item: LibraryItem, own: boolean): string {
   if (item.status === 'planned') return 'Sırada';
@@ -52,10 +62,28 @@ function FilterRow({
   );
 }
 
-function LibraryList({ username, own }: { username: string; own: boolean }) {
-  const { list, filtered } = useShelfList(username);
+/** Sıra adreste durur; süzgeç bağlantıları gibi geçmişe adım eklemez, sayfa yukarı kaymaz. */
+function ShelfSort({ value }: { value: LibrarySort }) {
+  const [params, setParams] = useSearchParams();
+
+  return (
+    <SortSelect
+      options={SORT_OPTIONS}
+      value={value}
+      onChange={(sort) => {
+        const next = new URLSearchParams(params);
+        const param = SORT_OPTIONS.find((option) => option.value === sort)?.param;
+        if (param) next.set(SORT_PARAM, param);
+        else next.delete(SORT_PARAM);
+        setParams(next, { replace: true, preventScrollReset: true });
+      }}
+    />
+  );
+}
+
+function LibraryList({ shelf, own }: { shelf: Shelf; own: boolean }) {
+  const { list, filtered } = shelf;
   const items = list.data?.pages.flatMap((page) => page.results) ?? [];
-  const total = list.data?.pages[0]?.totalResults ?? 0;
 
   if (list.isPending) {
     return (
@@ -71,11 +99,11 @@ function LibraryList({ username, own }: { username: string; own: boolean }) {
   }
 
   // Kullanıcı yoksa (404) profil sayfası rafın yerine "bulunamadı" gösterir.
-  if (list.isError) {
+  if (list.isError && items.length === 0) {
     return <QueryError message={list.error.message} onRetry={() => void list.refetch()} />;
   }
 
-  if (items.length === 0) {
+  if (items.length === 0 && !list.isPlaceholderData) {
     if (filtered) return <p className="py-8 text-lg text-light-dim">Bu seçimde kayıt yok.</p>;
     if (!own) return <p className="py-8 text-lg text-light-dim">Bu kütüphane henüz boş.</p>;
     return (
@@ -97,10 +125,10 @@ function LibraryList({ username, own }: { username: string; own: boolean }) {
   }
 
   return (
-    <>
-      <p role="status" className="mb-4 text-light-dim">
-        {total} kayıt
-      </p>
+    <div
+      aria-busy={list.isFetching}
+      className={`transition-opacity duration-200 ${list.isPlaceholderData ? 'opacity-60' : ''}`}
+    >
       {/* Kart adları h3: sayfa yapısı h1 → h2 → h3 kalsın. */}
       <h2 className="sr-only">Kayıtlar</h2>
       <ul className={posterGrid}>
@@ -120,20 +148,40 @@ function LibraryList({ username, own }: { username: string; own: boolean }) {
           {list.isFetchingNextPage ? 'Yükleniyor…' : 'Daha fazla göster'}
         </button>
       )}
-    </>
+    </div>
   );
 }
 
-/** Süzgeçler ve kayıt ızgarası. `own` kendi kütüphanen: boş durumda yönlendirme ve "Puanın". */
+/**
+ * Süzgeçler, sıra ve kayıt ızgarası. `own` kendi kütüphanen: boş durumda yönlendirme ve "Puanın".
+ * Sıra seçimi liste yüklenirken de yerinde durur: seçimden sonra odak kaybolmasın.
+ */
 export function LibraryShelf({ username, own }: { username: string; own: boolean }) {
+  const shelf = useShelfList(username);
+  const { list, sort } = shelf;
+  const total = list.data?.pages[0]?.totalResults ?? 0;
+  // Boş rafta sıralanacak bir şey yok; boş durum metni konuşur.
+  const empty = list.isSuccess && !list.isPlaceholderData && total === 0;
+
   return (
     <>
       <div className="mt-6 flex flex-col gap-1 sm:flex-row sm:justify-between">
         <FilterRow label="Tür" name="tur" options={TYPE_FILTERS} />
         <FilterRow label="Durum" name="durum" options={STATUS_FILTERS} />
       </div>
-      <div className="mt-6">
-        <LibraryList username={username} own={own} />
+      {!empty && (
+        <div className="mt-6 flex min-h-11 items-center justify-between gap-4">
+          <div>
+            <p role="status" className="text-light-dim">
+              {list.isSuccess ? `${formatInteger(total)} kayıt` : ' '}
+            </p>
+            {sort === 'rating' && <p className="text-sm text-light-dim">Puansız kayıtlar sonda.</p>}
+          </div>
+          <ShelfSort value={sort} />
+        </div>
+      )}
+      <div className={empty ? 'mt-6' : 'mt-4'}>
+        <LibraryList shelf={shelf} own={own} />
       </div>
     </>
   );

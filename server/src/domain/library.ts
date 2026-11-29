@@ -7,6 +7,13 @@ import type { ContentSummary, MediaType } from './content.js';
 export const LIBRARY_STATUSES = ['planned', 'completed'] as const;
 export type LibraryStatus = (typeof LIBRARY_STATUSES)[number];
 
+/**
+ * Kütüphane sırası (kullanıcı kararı, 2026-11-29): son eklenen (varsayılan), puan (yüksekten
+ * düşüğe, puansızlar sonda), ad (Türkçe alfabeyle). Durum ya da puan değişmek sırayı değiştirmez.
+ */
+export const LIBRARY_SORTS = ['added', 'rating', 'title'] as const;
+export type LibrarySort = (typeof LIBRARY_SORTS)[number];
+
 /** Bir içeriği sağlayıcıdaki kimliğiyle gösterir: { type: 'movie', id: '27205' } */
 export interface ContentRef {
   type: MediaType;

@@ -19,7 +19,9 @@ vi.mock('../services/books.js', async (importOriginal) => ({
   getBookDetail: vi.fn(),
 }));
 
-const app = createApp();
+// Her teste yeni uygulama: genel hız sınırı (dakikada 120 istek) bellekte, uygulamayla birlikte
+// yaşıyor. Tek uygulama paylaşılınca dosyanın toplam isteği sınırı aşıyor, son testler 429 alıyordu.
+let app = createApp();
 
 const movie = { type: 'movie', id: '27205', title: 'Başlangıç', year: 2010, poster: '/b.jpg' };
 const tv = { type: 'tv', id: '1396', title: 'Breaking Bad', year: 2008, poster: '/bb.jpg' };
@@ -40,6 +42,8 @@ const get = (path: string, as = cookie) =>
   request(app).get(`/api/library/${path}`).set('Cookie', as);
 const library = (query = '', username = 'ahmet') =>
   request(app).get(`/api/users/${username}/library${query}`);
+const ids = (res: request.Response): string[] =>
+  res.body.results.map((item: { content: { id: string } }) => item.content.id);
 
 async function contentRows() {
   const { rows } = await db.query<{ title: string; externalId: string; authorNames: string[] }>(
@@ -49,6 +53,7 @@ async function contentRows() {
 }
 
 beforeEach(async () => {
+  app = createApp();
   await db.reset();
   vi.resetAllMocks();
   vi.mocked(tmdb.getMovie).mockResolvedValue(movie as MovieDetail);
@@ -259,16 +264,74 @@ describe('GET /api/users/:username/library', () => {
     await put('book/OL1168083W', { status: 'planned' });
   });
 
-  it('girişsiz görülür; son güncellenen önce gelir', async () => {
+  it('girişsiz görülür; son eklenen önce, durum ya da puan değişince yeri değişmez', async () => {
+    await put('movie/27205', { status: 'completed', rating: 9 });
+    await put('tv/1396', { status: 'planned' });
     const res = await library();
 
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ page: 1, totalPages: 1, totalResults: 3 });
-    expect(res.body.results.map((item: { content: { id: string } }) => item.content.id)).toEqual([
-      'OL1168083W',
-      '1396',
-      '27205',
+    expect(ids(res)).toEqual(['OL1168083W', '1396', '27205']);
+  });
+
+  it('puana göre: yüksekten düşüğe, puansızlar sonda (kendi aralarında son eklenen önce)', async () => {
+    // Film 8 puanlı; dizi bitti ama puansız; kitap sırada (puanlanamaz), en son eklenen.
+    expect(ids(await library('?sort=rating'))).toEqual(['27205', 'OL1168083W', '1396']);
+  });
+
+  it('ada göre: Türkçe alfabeyle, büyük/küçük harf ayırmadan; süzgeçlerle birlikte', async () => {
+    const userId = (await db.query<{ id: string }>(`SELECT id FROM "User"`)).rows[0]?.id;
+    const rows: [string, 'MOVIE' | 'BOOK', 'PLANNED' | 'COMPLETED'][] = [
+      ['Şeker Portakalı', 'BOOK', 'PLANNED'],
+      ['Çalıkuşu', 'BOOK', 'COMPLETED'],
+      ['İnce Memed', 'BOOK', 'PLANNED'],
+      ['the Matrix', 'MOVIE', 'COMPLETED'],
+      ['Uçurtma Avcısı', 'BOOK', 'PLANNED'],
+      ['Ağır Roman', 'MOVIE', 'PLANNED'],
+      ['Zamanın Kısa Tarihi', 'BOOK', 'PLANNED'],
+    ];
+    for (const [index, [title, type, status]] of rows.entries()) {
+      await db.query(
+        `INSERT INTO "Content" (id, type, source, "externalId", title, "updatedAt")
+         VALUES ($1, $2::"ContentType", $3::"ContentSource", $4, $5, now())`,
+        [`c${index}`, type, type === 'BOOK' ? 'OPEN_LIBRARY' : 'TMDB', `${900 + index}`, title],
+      );
+      await db.query(
+        `INSERT INTO "LibraryEntry" (id, "userId", "contentId", status, "updatedAt")
+         VALUES ($1, $2, $3, $4::"LibraryStatus", now())`,
+        [`e${index}`, userId, `c${index}`, status],
+      );
+    }
+
+    const titles = (res: request.Response) =>
+      res.body.results.map((item: { content: { title: string } }) => item.content.title);
+
+    // Veritabanının varsayılan sırasında Ç, İ, Ş Z'den, "the" bütün büyük harflerden sonra gelirdi.
+    expect(titles(await library('?sort=title'))).toEqual([
+      'Ağır Roman',
+      'Başlangıç',
+      'Bin Dokuz Yüz Seksen Dört',
+      'Breaking Bad',
+      'Çalıkuşu',
+      'İnce Memed',
+      'Şeker Portakalı',
+      'the Matrix',
+      'Uçurtma Avcısı',
+      'Zamanın Kısa Tarihi',
     ]);
+    const plannedBooks = await library('?sort=title&type=book&status=planned');
+    expect(plannedBooks.body.totalResults).toBe(5);
+    expect(titles(plannedBooks)).toEqual([
+      'Bin Dokuz Yüz Seksen Dört',
+      'İnce Memed',
+      'Şeker Portakalı',
+      'Uçurtma Avcısı',
+      'Zamanın Kısa Tarihi',
+    ]);
+  });
+
+  it('bilinmeyen sıralama 400', async () => {
+    expect((await library('?sort=popular')).status).toBe(400);
   });
 
   it('kartları veritabanındaki özetten kurar; kitapta yazar da gelir', async () => {
@@ -327,5 +390,11 @@ describe('GET /api/users/:username/library', () => {
 
     expect(page2.body).toMatchObject({ page: 2, totalPages: 2, totalResults: 33 });
     expect(page2.body.results).toHaveLength(9);
+
+    // Her sırada iki sayfa birlikte bütün kayıtlar: tekrar eden ya da atlanan yok.
+    for (const sort of ['added', 'rating', 'title']) {
+      const pages = [await library(`?sort=${sort}`), await library(`?sort=${sort}&page=2`)];
+      expect(new Set(pages.flatMap(ids)).size).toBe(33);
+    }
   });
 });

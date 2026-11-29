@@ -1,5 +1,12 @@
 import type { MediaType, Paginated } from '../domain/content.js';
-import type { ContentRef, LibraryEntry, LibraryItem, LibraryStatus } from '../domain/library.js';
+import type {
+  ContentRef,
+  LibraryEntry,
+  LibraryItem,
+  LibrarySort,
+  LibraryStatus,
+} from '../domain/library.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import type { LibraryStatus as DbStatus } from '../generated/prisma/enums.js';
 import { AppError } from '../lib/errors.js';
 import { prisma } from '../lib/prisma.js';
@@ -82,33 +89,83 @@ export async function removeEntry(userId: string, ref: ContentRef): Promise<void
 export interface LibraryFilter {
   type?: MediaType;
   status?: LibraryStatus;
+  sort: LibrarySort;
   page: number;
 }
 
 const DB_TYPES = { movie: 'MOVIE', tv: 'TV', book: 'BOOK' } as const;
 
-/** Bir kullanıcının kütüphanesi (herkese açık), son güncellenen önce. */
+/**
+ * Eşitlikte son söz kimliğin: sıra her istekte aynı kalsın, sayfa değişince bir kayıt iki kez
+ * gelmesin ya da atlanmasın (aynı puanlı iki kayıt gibi).
+ */
+const ORDER_BY = {
+  added: [{ createdAt: 'desc' }, { id: 'desc' }],
+  rating: [{ rating: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }, { id: 'desc' }],
+} satisfies Record<Exclude<LibrarySort, 'title'>, Prisma.LibraryEntryOrderByWithRelationInput[]>;
+
+/**
+ * Ad sırasındaki sayfanın kimlikleri. Türkçe alfabe için `COLLATE "tr-x-icu"` gerekiyor:
+ * veritabanının varsayılanı (C.UTF-8) harfleri kod sırasına dizer, "Çalıkuşu" ve "Şeker
+ * Portakalı" Z'den sonra, küçük harfle başlayan ad bütün büyüklerden sonra gelir. Prisma'nın
+ * `orderBy`'ında karşılaştırma kuralı seçilemediği için bu sorgu SQL; süzgeçler `where` ile aynı.
+ */
+async function pageIdsByTitle(userId: string, { type, status, page }: LibraryFilter) {
+  const dbStatus = status ? toDbStatus(status) : null;
+  const dbType = type ? DB_TYPES[type] : null;
+  const rows = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT e.id
+    FROM "LibraryEntry" e
+    JOIN "Content" c ON c.id = e."contentId"
+    WHERE e."userId" = ${userId}
+      AND (${dbStatus}::"LibraryStatus" IS NULL OR e.status = ${dbStatus}::"LibraryStatus")
+      AND (${dbType}::"ContentType" IS NULL OR c.type = ${dbType}::"ContentType")
+    ORDER BY c.title COLLATE "tr-x-icu", c.year NULLS LAST, e.id
+    LIMIT ${LIBRARY_PAGE_SIZE} OFFSET ${(page - 1) * LIBRARY_PAGE_SIZE}`;
+  return rows.map((row) => row.id);
+}
+
+/** Bir sayfanın kayıtları, istenen sırayla. */
+async function pageRows(
+  userId: string,
+  where: Prisma.LibraryEntryWhereInput,
+  filter: LibraryFilter,
+) {
+  if (filter.sort !== 'title') {
+    return prisma.libraryEntry.findMany({
+      where,
+      orderBy: ORDER_BY[filter.sort],
+      skip: (filter.page - 1) * LIBRARY_PAGE_SIZE,
+      take: LIBRARY_PAGE_SIZE,
+      include: { content: true },
+    });
+  }
+  const ids = await pageIdsByTitle(userId, filter);
+  const rows = await prisma.libraryEntry.findMany({
+    where: { id: { in: ids } },
+    include: { content: true },
+  });
+  const order = new Map(ids.map((id, index) => [id, index]));
+  return rows.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+}
+
+/** Bir kullanıcının kütüphanesi (herkese açık); varsayılan sıra son eklenen önce. */
 export async function listLibrary(
   username: string,
-  { type, status, page }: LibraryFilter,
+  filter: LibraryFilter,
 ): Promise<Paginated<LibraryItem>> {
   const user = await prisma.user.findUnique({ where: { username }, select: { id: true } });
   if (!user) throw new AppError(404, 'USER_NOT_FOUND', 'Böyle bir kullanıcı yok.');
 
+  const { type, status, page } = filter;
   const where = {
     userId: user.id,
     ...(status && { status: toDbStatus(status) }),
     ...(type && { content: { type: DB_TYPES[type] } }),
-  };
+  } satisfies Prisma.LibraryEntryWhereInput;
   const [total, rows] = await Promise.all([
     prisma.libraryEntry.count({ where }),
-    prisma.libraryEntry.findMany({
-      where,
-      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
-      skip: (page - 1) * LIBRARY_PAGE_SIZE,
-      take: LIBRARY_PAGE_SIZE,
-      include: { content: true },
-    }),
+    pageRows(user.id, where, filter),
   ]);
 
   return {

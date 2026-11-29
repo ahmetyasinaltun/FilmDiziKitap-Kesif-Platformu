@@ -22,6 +22,7 @@ export type {
   ContentRef,
   LibraryEntry,
   LibraryItem,
+  LibrarySort,
   LibraryStatus,
 } from '../../../server/src/domain/library';
 export type { SessionUser } from '../../../server/src/domain/user';
