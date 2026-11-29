@@ -7,6 +7,8 @@ import { SearchPage } from './SearchPage';
 
 const routes = [{ path: '/arama', element: <SearchPage /> }];
 
+const DISCOVER_HINT = "Keşfet'te türe ve platforma göre gez";
+
 const interstellar: ContentSummary = {
   type: 'movie',
   id: '157336',
@@ -63,11 +65,36 @@ describe('arama', () => {
     ).toBeInTheDocument();
   });
 
-  it('sonuç yoksa bunu söyler', async () => {
+  it('sonuç yoksa bunu söyler ve Keşfet’e yönlendirir', async () => {
     mockApi({ 'GET /search': { body: page([]) } });
     renderApp(routes, '/arama?q=zzxyq');
 
     expect(await screen.findByText('“zzxyq” için sonuç bulunamadı.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: DISCOVER_HINT })).toHaveAttribute('href', '/kesfet');
+  });
+
+  it('film ve dizi sonuçlarının sonunda Keşfet’e yönlendirir; kişi ve kitapta yönlendirmez', async () => {
+    mockApi({
+      'GET /search': ({ query }) => ({
+        body: page(query.get('type') === 'book' ? [] : [interstellar]),
+      }),
+    });
+    const { router } = renderApp(routes, '/arama?q=nolan');
+
+    await screen.findByRole('region', { name: 'Film ve diziler' });
+    expect(screen.getByRole('link', { name: DISCOVER_HINT })).toHaveAttribute('href', '/kesfet');
+
+    await router.navigate('/arama?q=nolan&tur=dizi');
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: DISCOVER_HINT })).toHaveAttribute(
+        'href',
+        '/kesfet/dizi',
+      ),
+    );
+
+    await router.navigate('/arama?q=nolan&tur=kisi');
+    await screen.findByText('1 sonuç');
+    expect(screen.queryByRole('link', { name: DISCOVER_HINT })).not.toBeInTheDocument();
   });
 
   it('film araması düşerse hatayı gösterir, tekrar denenince sonuçlar gelir', async () => {

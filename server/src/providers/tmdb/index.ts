@@ -12,7 +12,13 @@ import type {
 } from '../../domain/content.js';
 import type { DiscoverQuery, DiscoverType } from '../../domain/discover.js';
 import { cached } from '../../lib/api-cache.js';
-import { pickShowcase, poolRequests, rankByWeightedRating, WEIGHTS } from './ranking.js';
+import {
+  demoteFewVotes,
+  pickShowcase,
+  poolRequests,
+  rankByWeightedRating,
+  WEIGHTS,
+} from './ranking.js';
 import { tmdbGet } from './client.js';
 import { discoverParams, todayInTurkey } from './discover.js';
 import {
@@ -39,7 +45,7 @@ import {
 } from './schemas.js';
 
 /** Normalize biçim değişirse artırılır; eski önbellek kayıtları kendiliğinden devre dışı kalır. */
-const VERSION = 8;
+const VERSION = 9;
 const key = (...parts: (string | number)[]) => ['tmdb', `v${VERSION}`, ...parts].join(':');
 
 const HOUR = 60 * 60;
@@ -108,7 +114,10 @@ const searchItemSchemas = {
 };
 export type TmdbSearchKind = keyof typeof searchItemSchemas;
 
-/** Film, dizi ve kişi araması: "multi" hepsini birden, diğerleri tek türü arar. */
+/**
+ * Film, dizi ve kişi araması: "multi" hepsini birden, diğerleri tek türü arar. TMDB'nin sırası
+ * korunur, neredeyse hiç oy almamış yapımlar sayfanın sonuna iner (`ranking.ts`).
+ */
 export function searchTmdb(
   kind: TmdbSearchKind,
   query: string,
@@ -125,7 +134,7 @@ export function searchTmdb(
       page: raw.page,
       totalPages: raw.total_pages,
       totalResults: raw.total_results,
-      results: raw.results.map(toSearchResult),
+      results: demoteFewVotes(raw.results).map(toSearchResult),
     };
   });
 }
