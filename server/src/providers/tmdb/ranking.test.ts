@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  demoteFewVotes,
   pickShowcase,
   poolRequests,
   rankByWeightedRating,
@@ -102,5 +103,43 @@ describe('pickShowcase', () => {
 
     const many = Array.from({ length: 20 }, (_, index) => trend(index + 1, 7, 100 + index));
     expect(pickShowcase(many)).toHaveLength(12);
+  });
+});
+
+describe('demoteFewVotes', () => {
+  const work = (title: string, vote_count: number, media_type = 'movie') => ({
+    title,
+    vote_count,
+    media_type,
+  });
+
+  it('TMDB sırasını korur, 10 oydan azı sona alır (2026-11-29 "inception" araması)', () => {
+    const results = [
+      work('Inception', 40_856),
+      work('Bikini Inception', 5),
+      work('Inception: The Cobol Job', 322),
+      work('WWA The Inception', 6),
+      work('El crack cero', 40),
+    ];
+    expect(demoteFewVotes(results).map((item) => item.title)).toEqual([
+      'Inception',
+      'Inception: The Cobol Job',
+      'El crack cero',
+      'Bikini Inception',
+      'WWA The Inception',
+    ]);
+  });
+
+  it('eşikteki yapım yerinde kalır; kişiler oy taşımaz, yerinde kalır', () => {
+    const results = [
+      work('Harry Potter', 0, 'tv'),
+      { title: 'Daniel Radcliffe', media_type: 'person' },
+      work('The Office', 10, 'tv'),
+    ];
+    expect(demoteFewVotes(results).map((item) => item.title)).toEqual([
+      'Daniel Radcliffe',
+      'The Office',
+      'Harry Potter',
+    ]);
   });
 });

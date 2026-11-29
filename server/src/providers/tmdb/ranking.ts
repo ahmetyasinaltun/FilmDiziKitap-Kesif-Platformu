@@ -84,6 +84,27 @@ export function rankByWeightedRating<T extends Rated>(
 export const SHOWCASE_WEIGHTS: WeightSettings = { m: 500, c: 7 };
 export const SHOWCASE_SIZE = 12;
 
+/**
+ * Aramada TMDB'nin alaka sırası çoğu zaman doğru, ama arkasına neredeyse hiç oy almamış
+ * yapımlar giriyor ("inception" → 2. sırada 5 oylu "Bikini Inception"; "harry potter" → 1.
+ * sırada henüz yayınlanmamış 0 oylu dizi). Eşik bilerek düşük: 50 oy, az oylu Türk
+ * yapımlarının sırasını bozuyor ve "the office" aramasında alakasız bir diziyi öne alıyordu.
+ */
+export const SEARCH_MIN_VOTES = 10;
+
+/**
+ * Sıra korunur, yalnız eşiğin altındaki film ve diziler sayfanın sonuna iner (kendi aralarında
+ * yine TMDB sırasıyla). Kişilerin oyu yok, yerlerinde kalır. Sıralama sayfa içindedir: TMDB
+ * sonuçları 20'şer verir, sonraki sayfa ayrı istektir (kullanıcı kararı, 2026-11-29).
+ */
+export function demoteFewVotes<T extends { media_type: string; vote_count?: number }>(
+  items: T[],
+): T[] {
+  const fewVotes = (item: T) =>
+    item.media_type !== 'person' && (item.vote_count ?? 0) < SEARCH_MIN_VOTES;
+  return [...items.filter((item) => !fewVotes(item)), ...items.filter(fewVotes)];
+}
+
 interface ShowcaseCandidate extends Rated {
   backdrop_path: string | null;
 }

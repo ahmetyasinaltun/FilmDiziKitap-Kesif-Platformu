@@ -7,12 +7,14 @@ import {
   contentPath,
   personPath,
   type ContentSummary,
+  type DiscoverType,
   type PersonSummary,
   type SearchResult,
 } from '../../lib/content';
 import { formatCount, formatTmdbRating } from '../../lib/format';
 import { departmentLabel } from '../../lib/labels';
 import { tmdbImage, tmdbSrcSet } from '../../lib/tmdb-image';
+import { discoverLink } from '../discover/discover-state';
 import { useTrending } from '../discover/use-discover';
 import { RoomLight } from '../perde/Perde';
 import { useRoomLight } from '../perde/use-room-light';
@@ -155,11 +157,41 @@ function TopResult({ item }: { item: ContentSummary }) {
   );
 }
 
-function NoResults({ q }: { q: string }) {
+/** Film ve dizi aramasının Keşfet karşılığı; kişi ve kitap aramasında Keşfet yok. */
+const DISCOVER_OF: Partial<Record<SearchTab['type'], DiscoverType>> = {
+  titles: 'movie',
+  movie: 'movie',
+  tv: 'tv',
+};
+
+/**
+ * Film ve dizi sonuçlarının sonunda, sonuç olsa da olmasa da: arama yalnız adla çalışır, adını
+ * bilmeyen Keşfet'te türe ve platforma göre gezer (kullanıcı kararı, 2026-11-29).
+ */
+function DiscoverHint({ type }: { type: DiscoverType }) {
+  return (
+    <p className="text-light-dim">
+      Aradığını bulamadın mı?{' '}
+      <Link
+        to={discoverLink(type)}
+        className="text-light underline underline-offset-4 hover:no-underline"
+      >
+        {"Keşfet'te türe ve platforma göre gez"}
+      </Link>
+    </p>
+  );
+}
+
+function NoResults({ q, discover }: { q: string; discover?: DiscoverType }) {
   return (
     <div className="py-8">
       <p className="text-lg">“{q}” için sonuç bulunamadı.</p>
       <p className="mt-1 text-light-dim">Yazımı kontrol et ya da daha kısa bir ifade dene.</p>
+      {discover && (
+        <div className="mt-6">
+          <DiscoverHint type={discover} />
+        </div>
+      )}
     </div>
   );
 }
@@ -180,7 +212,7 @@ function AllResults({ q }: { q: string }) {
   const bothDone = titles.isSuccess && books.isSuccess;
   const stale = titles.isPlaceholderData || books.isPlaceholderData;
   if (bothDone && !stale && results.length === 0 && bookItems.length === 0) {
-    return <NoResults q={q} />;
+    return <NoResults q={q} discover="movie" />;
   }
 
   const tab = (id: SearchTab['id']) => SEARCH_TABS.find((item) => item.id === id);
@@ -203,6 +235,8 @@ function AllResults({ q }: { q: string }) {
           <ResultGrid items={others} />
         </ResultSection>
       )}
+      {/* Film sonuçları gelince: önce görünseydi sonuçlar gelince aşağı itilirdi. */}
+      {!titles.isPending && <DiscoverHint type="movie" />}
       {people.length > 0 && (
         <ResultSection title="Kişiler" tab={tab('person')}>
           <ResultGrid items={people.slice(0, PREVIEW_SIZE)} />
@@ -235,12 +269,15 @@ function TabResults({ q, tab }: { q: string; tab: SearchTab }) {
   const search = useSearch<SearchResult>(tab.type, q);
   const items = uniqueResults(search.data?.pages);
   const total = search.data?.pages[0]?.totalResults ?? 0;
+  const discover = DISCOVER_OF[tab.type];
 
   if (search.isPending) return <GridSkeleton count={12} />;
   if (search.isError && items.length === 0) {
     return <QueryError message={search.error.message} onRetry={() => void search.refetch()} />;
   }
-  if (items.length === 0 && !search.isPlaceholderData) return <NoResults q={q} />;
+  if (items.length === 0 && !search.isPlaceholderData) {
+    return <NoResults q={q} discover={discover} />;
+  }
 
   return (
     <div
@@ -268,6 +305,11 @@ function TabResults({ q, tab }: { q: string; tab: SearchTab }) {
         >
           {search.isFetchingNextPage ? 'Yükleniyor…' : 'Daha fazla göster'}
         </button>
+      )}
+      {discover && (
+        <div className="mt-10">
+          <DiscoverHint type={discover} />
+        </div>
       )}
     </div>
   );
