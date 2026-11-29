@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { poolRequests, rankByWeightedRating, WEIGHTS, weightedRating } from './best.js';
+import {
+  pickShowcase,
+  poolRequests,
+  rankByWeightedRating,
+  WEIGHTS,
+  weightedRating,
+} from './ranking.js';
 
 const film = (id: number, vote_average: number, vote_count: number) => ({
   id,
@@ -63,5 +69,38 @@ describe('poolRequests', () => {
       'vote_count.gte': '500',
       without_genres: '10767,10763,10764,10766',
     });
+  });
+});
+
+describe('pickShowcase', () => {
+  const trend = (id: number, vote_average: number, vote_count: number, backdrop = true) => ({
+    id,
+    vote_average,
+    vote_count,
+    backdrop_path: backdrop ? `/b${id}.jpg` : null,
+  });
+
+  it('az oylu yüksek puan çok oylu yapımın arkasına iner (2026-11-29 trendleri)', () => {
+    const fewVotes = trend(1, 9.0, 11); // Fool Night
+    const blockbuster = trend(2, 8.5, 7_193); // Örümcek-Adam: Yepyeni Bir Gün
+    const newRelease = trend(3, 8.5, 278); // Her Şey Ortada
+    const ids = pickShowcase([fewVotes, newRelease, blockbuster]).map((item) => item.id);
+    expect(ids).toEqual([2, 3, 1]);
+  });
+
+  it('oyu olmayan ve sahne görseli olmayan yapım vitrine girmez', () => {
+    const unreleased = trend(1, 0, 0); // Avengers: Doomsday
+    const noBackdrop = trend(2, 8, 5_000, false);
+    const kept = trend(3, 7, 300);
+    expect(pickShowcase([unreleased, noBackdrop, kept]).map((item) => item.id)).toEqual([3]);
+  });
+
+  it('aynı kimlikli film ve diziyi ayrı yapım sayar, en fazla 12 yapım verir', () => {
+    const movie = { ...trend(1396, 7.5, 900), media_type: 'movie' };
+    const tv = { ...trend(1396, 9.0, 19_000), media_type: 'tv' };
+    expect(pickShowcase([movie, tv]).map((item) => item.media_type)).toEqual(['tv', 'movie']);
+
+    const many = Array.from({ length: 20 }, (_, index) => trend(index + 1, 7, 100 + index));
+    expect(pickShowcase(many)).toHaveLength(12);
   });
 });

@@ -12,11 +12,16 @@ import {
 } from '../domain/discover.js';
 import { publicCache } from '../middleware/cache-control.js';
 import { getTrendingBooks, getTurkishLiterature } from '../providers/openlibrary/index.js';
-import { discoverTitles, getBestTitles, getTrending } from '../providers/tmdb/index.js';
+import {
+  discoverTitles,
+  getBestTitles,
+  getShowcase,
+  getTrending,
+} from '../providers/tmdb/index.js';
 import { pageQuery } from './params.js';
 
 /**
- * Ana sayfa vitrinleri (trendler, en iyiler, kitap rafları) ve Keşfet. "Vizyonda" ve "Popüler
+ * Ana sayfa vitrinleri (vitrin, en iyiler, kitap rafları) ve Keşfet. "Vizyonda" ve "Popüler
  * diziler" satırları Keşfet listesinin ilk sayfasıdır.
  */
 export const discoverRouter = Router();
@@ -31,6 +36,11 @@ const trendingQuery = z.object({
 discoverRouter.get('/trending', publicCache(3600), async (req, res) => {
   const { type, window } = trendingQuery.parse(req.query);
   res.json(await getTrending(type, window));
+});
+
+/** Ana sayfa vitrini: haftanın trendleri ağırlıklı puanla, oysuz yapımlar hariç. */
+discoverRouter.get('/showcase', publicCache(3600), async (_req, res) => {
+  res.json(await getShowcase());
 });
 
 const bestQuery = z.object({ type: z.enum(DISCOVER_TYPES).default('movie') });

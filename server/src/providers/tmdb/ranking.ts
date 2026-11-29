@@ -1,6 +1,7 @@
 /**
- * "En iyi filmler" ve "En iyi diziler" rafları: ağırlıklı TMDB puanı (IMDb Top 250'nin de
- * kullandığı Bayes ortalaması). Saf fonksiyonlar: ağa çıkmaz, testi kolay.
+ * Ağırlıklı TMDB puanıyla sıralama (IMDb Top 250'nin de kullandığı Bayes ortalaması): "En iyi
+ * filmler" ve "En iyi diziler" rafları ile ana sayfa vitrini. Saf fonksiyonlar: ağa çıkmaz,
+ * testi kolay.
  *
  * Neden yalnız oy eşiği değil: 1000 oy eşiğiyle bile yeni ve hayran kitlesi güçlü yapımlar
  * (1.479 oyla 9,0) Esaretin Bedeli'nin (31.959 oyla 8,7) üstüne çıkıyordu. Ağırlıklı puanda
@@ -58,13 +59,45 @@ interface Rated {
   vote_count: number;
 }
 
-/** İki sıradan gelen tekrarları atar, ağırlıklı puana göre dizer. */
+const byWeightedRating =
+  (settings: WeightSettings) =>
+  (a: Rated, b: Rated): number =>
+    weightedRating(b.vote_average, b.vote_count, settings) -
+    weightedRating(a.vote_average, a.vote_count, settings);
+
+/** İki sıradan gelen tekrarları atar, ağırlıklı puana göre dizer. Tek türlü listeler içindir. */
 export function rankByWeightedRating<T extends Rated>(
   items: T[],
   settings: WeightSettings,
   limit: number,
 ): T[] {
   const unique = [...new Map(items.map((item) => [item.id, item])).values()];
-  const score = (item: T) => weightedRating(item.vote_average, item.vote_count, settings);
-  return unique.toSorted((a, b) => score(b) - score(a)).slice(0, limit);
+  return unique.toSorted(byWeightedRating(settings)).slice(0, limit);
+}
+
+/**
+ * Vitrin haftanın yeni yapımlarından kurulur; onların oyu tüm zamanların klasiklerinden çok
+ * daha az olduğu için eşik düşük (2026-11-29 ölçümü: 7.193 oylu yapım başa geçiyor, 278 oyla
+ * 8,5 alan üçüncü, 11 oyla 9,0 alan onuncu). Önceden sıra yalnız puana bakıyordu ve vitrin
+ * 11 oylu yapımla açılıyordu.
+ */
+export const SHOWCASE_WEIGHTS: WeightSettings = { m: 500, c: 7 };
+export const SHOWCASE_SIZE = 12;
+
+interface ShowcaseCandidate extends Rated {
+  backdrop_path: string | null;
+}
+
+/**
+ * Ana sayfa vitrini: haftanın trendleri ağırlıklı puanla. Perdede görsel olmadan sahne
+ * kurulamadığı için sahne görseli şart. Hiç oyu olmayan yapım (çoğu henüz vizyona girmemiş:
+ * Avengers: Doomsday) vitrine girmez: "bu akşam ne izlesem?" sorusunun cevabı değil
+ * (kullanıcı kararı, 2026-11-29). Liste film ve dizi karışık olduğu için tekrar ayıklanmaz:
+ * aynı kimlik bir filmde ve bir dizide ayrı yapımdır.
+ */
+export function pickShowcase<T extends ShowcaseCandidate>(items: T[]): T[] {
+  return items
+    .filter((item) => item.backdrop_path && item.vote_count > 0)
+    .toSorted(byWeightedRating(SHOWCASE_WEIGHTS))
+    .slice(0, SHOWCASE_SIZE);
 }

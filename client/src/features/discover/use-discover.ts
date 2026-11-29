@@ -19,6 +19,15 @@ export function useTrending() {
   });
 }
 
+/** Ana sayfa vitrini: haftanın trendleri, sunucuda ağırlıklı puanla seçilmiş ve sıralı. */
+export function useShowcase() {
+  return useQuery({
+    queryKey: ['discover', 'showcase'],
+    queryFn: () => apiFetch<TitleSummary[]>('/discover/showcase'),
+    staleTime: STALE,
+  });
+}
+
 /** "En iyi filmler" ve "En iyi diziler": ağırlıklı TMDB puanıyla sıralı, sunucuda günlük. */
 export function useBestTitles(type: DiscoverType) {
   return useQuery({
