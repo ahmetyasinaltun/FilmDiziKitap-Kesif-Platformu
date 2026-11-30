@@ -1,6 +1,6 @@
 # Film Dizi Kitap
 
-Film, dizi ve kitapları tek yerde keşfetmek ve takip etmek için Türkçe bir platform. Bir yapımın izlemeye değip değmediğini ve Türkiye'de nerede izlenebileceğini tek sayfada gösterir; izlediklerini ve okuduklarını kaydetmeni sağlar.
+Film, dizi ve kitapları tek yerde keşfetmek ve takip etmek için Türkçe bir platform. Bir yapımın izlemeye değip değmediğini ve Türkiye'de nerede izlenebileceğini tek sayfada gösterir; aklında bir isim yoksa türe, platforma ve puana göre gezdirir; izlediklerini ve okuduklarını kaydetmeni sağlar.
 
 **Canlı:** [filmdizikitap.vercel.app](https://filmdizikitap.vercel.app)
 
@@ -9,6 +9,11 @@ Film, dizi ve kitapları tek yerde keşfetmek ve takip etmek için Türkçe bir 
 ## Özellikler
 
 - **Tek aramada film, dizi, kişi ve kitap.**
+- **Keşfet: isim bilmeden gezinme.**
+  - film ve dizide tür, platform, yerli yapım, yıl ve vizyondakiler süzgeçleri;
+  - popülerlik, TMDB puanı ve yeniliğe göre sıralama;
+  - kitaplarda 12 tür, yalnız Türkçe baskılar;
+  - ana sayfada "En iyi filmler" ve "En iyi diziler" rafları (oy sayısını hesaba katan ağırlıklı puan).
 - **Karar vermeyi kolaylaştıran detay sayfaları:**
   - IMDb, Rotten Tomatoes, Metacritic ve TMDB puanları bir arada;
   - Türkiye'de hangi platformda izlenebileceği;
@@ -20,8 +25,9 @@ Film, dizi ve kitapları tek yerde keşfetmek ve takip etmek için Türkçe bir 
 - **Kütüphane:**
   - izleyeceğim / izledim, okuyacağım / okudum;
   - 1-10 puan;
+  - son eklenen, puan ya da ada göre sıralama (Türk alfabesiyle);
   - herkese açık profil.
-- **Hesap:** e-posta doğrulamalı kayıt. Gezinmek için giriş gerekmez; kaydetmek için doğrulanmış hesap gerekir.
+- **Hesap:** e-posta doğrulamalı kayıt ve şifre sıfırlama. Gezinmek için giriş gerekmez; kaydetmek için doğrulanmış hesap gerekir.
 - **Yapımı izleyen tasarım:** sayfanın vurgu rengi ve ışığı o anki yapımın görselinden okunur.
 - **Mobil öncelikli, klavyeyle tam kullanılabilir arayüz.**
 
@@ -31,9 +37,11 @@ Film, dizi ve kitapları tek yerde keşfetmek ve takip etmek için Türkçe bir 
 |---|---|
 | ![Film detayı: puanlar, platformlar, özet](docs/screenshots/film-detay.jpg) | ![Kitap detayı: kapak, Vikipedi açıklaması, künye](docs/screenshots/kitap-detay.jpg) |
 
-| Telefonda ana sayfa | Telefonda film | Telefonda arama |
-|---|---|---|
-| ![Telefonda ana sayfa](docs/screenshots/telefon-ana.jpg) | ![Telefonda film detayı](docs/screenshots/telefon-film.jpg) | ![Telefonda arama sonuçları](docs/screenshots/telefon-arama.jpg) |
+![Keşfet: Netflix'teki bilim kurgu filmleri, TMDB puanına göre sıralı; solda süzgeç sütunu](docs/screenshots/kesfet.jpg)
+
+| Telefonda ana sayfa | Telefonda Keşfet | Telefonda film | Telefonda arama |
+|---|---|---|---|
+| ![Telefonda ana sayfa](docs/screenshots/telefon-ana.jpg) | ![Telefonda Keşfet: Netflix'teki dram dizileri, seçili süzgeçler çip olarak](docs/screenshots/telefon-kesfet.jpg) | ![Telefonda film detayı](docs/screenshots/telefon-film.jpg) | ![Telefonda arama sonuçları](docs/screenshots/telefon-arama.jpg) |
 
 ## Teknoloji
 
@@ -73,6 +81,10 @@ Arayüz ve API aynı adreste çalışır (`/api`). Dış servislere yalnızca su
 - OMDb'nin ücretsiz kotası günde 1000 istek. Veritabanında tutulan günlük bir bütçe bu kotayı korur: bütçe dolarsa puanlar o gün boş kalır, sayfa çalışmaya devam eder.
 - Yan veriler (puanlar, açıklama) gelmezse alan boş kalır; sayfa düşmez.
 
+**Sıralama ve hız**
+- "En iyi" rafları ve ana sayfa vitrini ağırlıklı puanla sıralanır (IMDb Top 250'nin formülü): 11 oyla 9,0 alan bir yapım, binlerce oyla 8,5 alanın önüne geçmez.
+- Ana sayfanın verisi ve perde görseli, uygulama kodu inerken istenir (`index.html`'de küçük bir betik; içerik güvenlik politikasında SHA-256 özetiyle izinli). Yavaş mobil bağlantıda ilk büyük görüntü (LCP) 10,7 sn'den 4,2 sn'ye indi (7'şer ölçümün ortancası).
+
 **Güvenlik**
 - Oturum: JWT, `httpOnly`, `Secure`, `SameSite=Lax` cookie içinde (tarayıcıdaki kod okuyamaz). Şifreler bcrypt ile saklanır.
 - CSRF'e karşı iki katman: `SameSite` cookie ve veri değiştiren isteklerde `Origin` / `Sec-Fetch-Site` kontrolü.
@@ -84,10 +96,14 @@ Arayüz ve API aynı adreste çalışır (`/api`). Dış servislere yalnızca su
   - kod tek kullanımlık ve 24 saat geçerli; veritabanında yalnız SHA-256 özeti durur;
   - bağlantı adresi isteğin `Host` başlığından değil, sabit bir ayardan kurulur;
   - e-posta servislerinin bağlantıları önceden açmasına karşı, doğrulama bir düğmeyle onaylanır.
+- Şifre sıfırlama:
+  - bağlantı 1 saat geçerli ve tek kullanımlık; kod tek bir SQL silme işlemiyle harcanır, aynı anda gelen iki istekten yalnız biri geçer;
+  - kayıtlı olmayan adres de aynı yanıtı alır; bir adrese saatte en fazla 3 e-posta gider;
+  - şifre değişince bütün cihazlardaki oturumlar kapanır: JWT'ye kullanıcının oturum sürümü yazılır, sürüm artınca eski biletler geçersiz olur.
 - Ortam değişkenleri açılışta Zod ile doğrulanır. CI her push'ta bağımlılık açığı taraması yapar.
 
 **Test ve kalite**
-- 227 otomatik test (165 sunucu, 62 arayüz).
+- 347 otomatik test (226 sunucu, 121 arayüz).
 - Veritabanı testleri taklit değil, Docker'daki gerçek PostgreSQL ile çalışır (Testcontainers). Her test dosyası şablondan kopyalanan kendi boş veritabanını alır.
 - Arayüz testleri kullanıcı akışlarını sınar. Sunucu yalnızca `fetch` sınırında taklit edilir; veri katmanı ve hook'lar gerçek haliyle çalışır.
 - Yeni bir test, koruduğu hata koda kasıtlı olarak geri konarak denenir; o zaman düşmüyorsa hiçbir şeyi korumuyordur.
@@ -108,7 +124,7 @@ client/               React arayüzü
 server/               Express API
   prisma/             veritabanı şeması ve migration'lar
   src/providers/      dış kaynak adaptörleri (tmdb, omdb, openlibrary, wikipedia, googlebooks)
-  src/services/       iş kuralları (oturum, kütüphane, e-posta doğrulama...)
+  src/services/       iş kuralları (oturum, kütüphane, e-posta doğrulama, şifre sıfırlama...)
   src/routes/         API uçları
   src/middleware/     güvenlik, istek sınırı, önbellek başlıkları
 docs/                 kurulum rehberi ve ekran görüntüleri
@@ -163,11 +179,13 @@ Bu ürün TMDB API'sini kullanır ancak TMDB tarafından onaylanmamış veya ser
 
 - **Stack:** React 19, TypeScript, Vite, Tailwind CSS and TanStack Query on the front end; Node.js, Express 5, Prisma 7 and Zod on the back end. PostgreSQL (Neon), deployed on Vercel.
 - **Data:** five external APIs behind per-provider adapters and one normalized content type: TMDB, OMDb, Open Library, Wikipedia/Wikidata and Google Books. Responses are cached in PostgreSQL (stale-if-error, request coalescing) and at the CDN.
+- **Discovery:** browse by genre, streaming service, local productions and year; "best of" shelves ranked by a vote-weighted rating.
+- **Performance:** the home page requests its data and hero image while the app bundle downloads (an inline script allowed by its CSP hash), cutting slow-mobile LCP from 10.7 s to 4.2 s.
 - **Security:**
   - JWT in httpOnly cookies, bcrypt, two-layer CSRF protection and a Content Security Policy;
   - database-backed rate limits, per user where sign-in is required;
-  - email verification with hashed single-use tokens.
+  - email verification and password reset with hashed single-use tokens; a password change signs out every session (session version in the JWT).
 - **Quality:**
-  - 227 automated tests, with integration tests against a real PostgreSQL database (Testcontainers);
+  - 347 automated tests, with integration tests against a real PostgreSQL database (Testcontainers);
   - user-flow UI tests with Testing Library;
   - a GitHub Actions pipeline for audit, format, lint, type check, test and build.
