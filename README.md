@@ -83,7 +83,7 @@ Arayüz ve API aynı adreste çalışır (`/api`). Dış servislere yalnızca su
 
 **Sıralama ve hız**
 - "En iyi" rafları ve ana sayfa vitrini ağırlıklı puanla sıralanır (IMDb Top 250'nin formülü): 11 oyla 9,0 alan bir yapım, binlerce oyla 8,5 alanın önüne geçmez.
-- Ana sayfanın verisi ve perde görseli, uygulama kodu inerken istenir (`index.html`'de küçük bir betik; içerik güvenlik politikasında SHA-256 özetiyle izinli). Yavaş mobil bağlantıda ilk büyük görüntü (LCP) 10,7 sn'den 4,2 sn'ye indi (7'şer ölçümün ortancası).
+- Ana sayfanın verisi ve perde görseli, uygulama kodu inerken istenir (`index.html`'de küçük bir betik; içerik güvenlik politikasında SHA-256 özetiyle izinli). Canlıda, yavaş mobil bağlantıda ilk büyük görüntü (LCP) 10,0 sn'den 2,4 sn'ye indi (yayından önce ve sonra 5'er ölçümün ortancası).
 
 **Güvenlik**
 - Oturum: JWT, `httpOnly`, `Secure`, `SameSite=Lax` cookie içinde (tarayıcıdaki kod okuyamaz). Şifreler bcrypt ile saklanır.
@@ -180,7 +180,7 @@ Bu ürün TMDB API'sini kullanır ancak TMDB tarafından onaylanmamış veya ser
 - **Stack:** React 19, TypeScript, Vite, Tailwind CSS and TanStack Query on the front end; Node.js, Express 5, Prisma 7 and Zod on the back end. PostgreSQL (Neon), deployed on Vercel.
 - **Data:** five external APIs behind per-provider adapters and one normalized content type: TMDB, OMDb, Open Library, Wikipedia/Wikidata and Google Books. Responses are cached in PostgreSQL (stale-if-error, request coalescing) and at the CDN.
 - **Discovery:** browse by genre, streaming service, local productions and year; "best of" shelves ranked by a vote-weighted rating.
-- **Performance:** the home page requests its data and hero image while the app bundle downloads (an inline script allowed by its CSP hash), cutting slow-mobile LCP from 10.7 s to 4.2 s.
+- **Performance:** the home page requests its data and hero image while the app bundle downloads (an inline script allowed by its CSP hash), cutting slow-mobile LCP on the live site from 10.0 s to 2.4 s.
 - **Security:**
   - JWT in httpOnly cookies, bcrypt, two-layer CSRF protection and a Content Security Policy;
   - database-backed rate limits, per user where sign-in is required;
