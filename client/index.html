@@ -3,6 +3,36 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!--
+      Ana sayfanın vitrin verisi uygulama kodu inerken istenir (yavaş bağlantıda ilk görüntü daha
+      erken gelir); kod yanıtı lib/early-data.ts ile kullanır. Stil dosyasından önce durmalı: satır içi
+      betik, önündeki stil dosyası inene kadar bekletilir. Betik değişirse vercel.json'daki CSP
+      özeti de değişir (early-data.test.ts denetler).
+    -->
+    <script>
+      if (location.pathname === '/') {
+        const showcase = fetch('/api/discover/showcase', { credentials: 'same-origin' });
+        window.__early = { '/discover/showcase': showcase };
+        // Vitrinin ilk yapımının perde görseli de hemen istenir; srcset ve sizes perdedeki <img> ile
+        // aynı olmalı ki tarayıcı aynı dosyayı seçsin (LightImage, "screen"; early-data.test.ts denetler).
+        showcase
+          .then((res) => (res.ok ? res.clone().json() : null))
+          .then((items) => {
+            const path = items && items[0] && items[0].backdrop;
+            if (!path) return;
+            const link = document.createElement('link');
+            link.rel = 'preload';
+            link.as = 'image';
+            link.fetchPriority = 'high';
+            link.imageSrcset = ['w780', 'w1280']
+              .map((size) => `https://image.tmdb.org/t/p/${size}${path} ${size.slice(1)}w`)
+              .join(', ');
+            link.imageSizes = '(min-width: 40rem) 70rem, 100vw';
+            document.head.append(link);
+          })
+          .catch(() => {});
+      }
+    </script>
     <title>Film Dizi Kitap</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://image.tmdb.org" />
