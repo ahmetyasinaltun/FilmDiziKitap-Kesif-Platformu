@@ -1,3 +1,5 @@
+import { takeEarlyResponse } from './early-data';
+
 /** Sunucunun hata yanıtı biçimi (server/src/lib/errors.ts ile aynı). */
 interface ErrorBody {
   error: {
@@ -35,16 +37,19 @@ function isErrorBody(value: unknown): value is ErrorBody {
 
 /**
  * Tüm API istekleri buradan geçer. Component'ler bunu doğrudan değil,
- * TanStack Query hook'ları üzerinden kullanır.
+ * TanStack Query hook'ları üzerinden kullanır. Sayfa açılırken erken başlatılmış bir istek varsa
+ * (`lib/early-data.ts`) ilk sefer onun yanıtı kullanılır.
  */
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`/api${path}`, {
-      ...init,
-      headers: { 'Content-Type': 'application/json', ...init?.headers },
-      credentials: 'same-origin',
-    });
+    const early = init === undefined ? takeEarlyResponse(path) : undefined;
+    response = await (early ??
+      fetch(`/api${path}`, {
+        ...init,
+        headers: { 'Content-Type': 'application/json', ...init?.headers },
+        credentials: 'same-origin',
+      }));
   } catch {
     throw new ApiError(0, {
       code: 'NETWORK_ERROR',
