@@ -9,6 +9,8 @@ import { env } from '../config/env.js';
  * - SameSite=Lax: başka bir siteden gönderilen POST isteklerine cookie eklenmez (CSRF koruması).
  *   Bu yüzden durum değiştiren hiçbir uç GET ile çalışmaz.
  * - Secure (canlıda): cookie sadece HTTPS üzerinden gider.
+ * - Oturum sürümü (`ver`): kullanıcının `sessionVersion` değeri bilete yazılır. Şifre değişince
+ *   sürüm artar; eski biletler süreleri dolmadan geçersiz olur (JWT kendi başına iptal edilemez).
  */
 
 const COOKIE_NAME = 'session';
@@ -27,12 +29,14 @@ const cookieOptions: CookieOptions = {
 
 export interface SessionToken {
   userId: string;
+  /** Bilet imzalandığında kullanıcının `sessionVersion` değeri */
+  version: number;
   /** Saniye cinsinden imzalanma zamanı */
   issuedAt: number;
 }
 
-function signSession(userId: string): Promise<string> {
-  return new SignJWT()
+function signSession(userId: string, version: number): Promise<string> {
+  return new SignJWT({ ver: version })
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(userId)
     .setIssuedAt()
@@ -40,8 +44,12 @@ function signSession(userId: string): Promise<string> {
     .sign(secret);
 }
 
-export async function setSessionCookie(res: Response, userId: string): Promise<void> {
-  res.cookie(COOKIE_NAME, await signSession(userId), {
+export async function setSessionCookie(
+  res: Response,
+  userId: string,
+  version: number,
+): Promise<void> {
+  res.cookie(COOKIE_NAME, await signSession(userId, version), {
     ...cookieOptions,
     maxAge: SESSION_DAYS * 24 * 60 * 60 * 1000,
   });
@@ -67,7 +75,10 @@ export async function readSessionToken(req: Request): Promise<SessionToken | nul
     // Algoritma sabitlenir: bilet kendi başlığında başka bir algoritma iddia edemez.
     const { payload } = await jwtVerify(token, secret, { algorithms: ['HS256'] });
     if (!payload.sub || payload.iat === undefined) return null;
-    return { userId: payload.sub, issuedAt: payload.iat };
+    // Sürüm eklenmeden önce verilmiş biletlerde `ver` yok: o zamanki sürüm 0'dı.
+    const version = payload.ver ?? 0;
+    if (typeof version !== 'number' || !Number.isInteger(version)) return null;
+    return { userId: payload.sub, version, issuedAt: payload.iat };
   } catch {
     return null;
   }

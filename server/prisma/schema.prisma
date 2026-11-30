@@ -26,6 +26,8 @@ model User {
   avatarUrl       String?
   /// E-posta doğrulandığı an; boşsa hesap kütüphaneye kayıt yapamaz
   emailVerifiedAt DateTime?
+  /// Oturum biletine (JWT) yazılır; şifre değişince artar ve eski biletlerin hepsi geçersiz olur
+  sessionVersion  Int       @default(0)
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -211,6 +213,7 @@ model ReviewLike {
 
 enum AuthTokenPurpose {
   VERIFY_EMAIL
+  RESET_PASSWORD
 }
 
 /// E-postadaki bağlantının kodu. Kodun kendisi değil SHA-256 özeti saklanır: veritabanı sızsa

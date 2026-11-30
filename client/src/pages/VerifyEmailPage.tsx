@@ -1,13 +1,13 @@
-import { useEffect, useRef, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { filmButton } from '../components/button-styles';
+import {
+  AccountLayout as Layout,
+  accountTextLink as textLink,
+} from '../features/auth/AccountLayout';
 import { ResendVerification } from '../features/auth/ResendVerification';
 import { useSession, useVerifyEmail } from '../features/auth/use-auth';
 import { ApiError } from '../lib/api';
-import { pageTitle } from '../lib/brand';
 import { safeNextPath } from '../lib/safe-path';
-
-const textLink = 'inline-flex min-h-11 items-center underline underline-offset-4 hover:text-light';
 
 /**
  * İki iş: e-postadaki bağlantı (`?kod=...`) hesabı doğrular; kodsuz adres kayıttan sonraki
@@ -124,36 +124,5 @@ function CheckInbox({ next }: { next: string }) {
         Şimdilik gezinmeye devam et
       </Link>
     </Layout>
-  );
-}
-
-interface LayoutProps {
-  title: string;
-  lead?: ReactNode;
-  /** Durum değişince odak başlığa gelir: ekran okuyucu yeni durumu duyar. */
-  focusTitle?: boolean;
-  children?: ReactNode;
-}
-
-function Layout({ title, lead, focusTitle = true, children }: LayoutProps) {
-  const heading = useRef<HTMLHeadingElement>(null);
-
-  useEffect(() => {
-    if (focusTitle) heading.current?.focus({ preventScroll: true });
-  }, [focusTitle, title]);
-
-  return (
-    <div className="page-gutter mx-auto w-full max-w-md pt-6 sm:pt-14">
-      <title>{pageTitle(title)}</title>
-      <h1
-        ref={heading}
-        tabIndex={-1}
-        className="font-display text-[2.5rem] leading-tight outline-none sm:text-[3.5rem]"
-      >
-        {title}
-      </h1>
-      {lead && <p className="mt-2 text-lg text-light-dim">{lead}</p>}
-      {children}
-    </div>
   );
 }

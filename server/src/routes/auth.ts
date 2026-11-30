@@ -12,6 +12,7 @@ import {
 import { logger } from '../lib/logger.js';
 import { getSession, loginUser, registerUser, requireUser } from '../services/auth.js';
 import { sendVerificationEmail, verifyEmail } from '../services/email-verification.js';
+import { requestPasswordReset, resetPassword } from '../services/password-reset.js';
 
 /** Profil adresinde kullanılır (/u/{username}): sadece URL dostu karakterler. */
 const usernameSchema = z
@@ -47,10 +48,14 @@ const loginBody = z.object({
   password: z.string().min(1, 'Şifre gir.'),
 });
 
-const verifyBody = z.object({
-  // 32 rastgele baytın base64url hali (43 karakter)
-  token: z.string().trim().min(20, 'Doğrulama kodu eksik.').max(100),
-});
+/** E-postadaki bağlantının kodu: 32 rastgele baytın base64url hali (43 karakter). */
+const tokenSchema = z.string().trim().min(20, 'Bağlantıdaki kod eksik.').max(100);
+
+const verifyBody = z.object({ token: tokenSchema });
+
+const forgotBody = z.object({ email: emailSchema });
+
+const resetBody = z.object({ token: tokenSchema, password: passwordSchema });
 
 export const authRouter = Router();
 
@@ -62,8 +67,8 @@ authRouter.post(
   limitRequests({ name: 'register', windowMinutes: 60, limit: 10 }),
   async (req, res) => {
     const input = registerBody.parse(req.body);
-    const user = await registerUser(input);
-    await setSessionCookie(res, user.id);
+    const { user, sessionVersion } = await registerUser(input);
+    await setSessionCookie(res, user.id, sessionVersion);
     // E-posta servisi düşse de kayıt tamamlanır: kullanıcı "tekrar gönder" ile yeni bağlantı ister.
     await sendVerificationEmail(user).catch((error: unknown) => {
       logger.error({ err: error }, 'Kayıttan sonra doğrulama e-postası gönderilemedi');
@@ -109,8 +114,51 @@ authRouter.post(
   limitRequests({ name: 'login', windowMinutes: 15, limit: 10, countOnlyFailures: true }),
   async (req, res) => {
     const { identifier, password } = loginBody.parse(req.body);
-    const user = await loginUser(identifier, password);
-    await setSessionCookie(res, user.id);
+    const { user, sessionVersion } = await loginUser(identifier, password);
+    await setSessionCookie(res, user.id, sessionVersion);
+    res.json({ user });
+  },
+);
+
+/**
+ * "Şifremi unuttum". Adres kayıtlı olsun olmasın aynı yanıt (204): hangi adreslerin kayıtlı olduğu
+ * buradan öğrenilemez. E-posta servisi düşerse 503 döner; kullanıcı boşuna e-posta beklemesin.
+ */
+authRouter.post(
+  '/forgot-password',
+  // Adres başına saatte 3: kimse bir başkasının kutusunu sıfırlama e-postasıyla dolduramaz.
+  // IP başına saatte 10: tek kaynaktan çok adres denemeyi ve e-posta kotasını tüketmeyi yavaşlatır.
+  limitRequests({
+    name: 'forgot-password',
+    windowMinutes: 60,
+    limit: 10,
+    message: 'Bu ağdan çok fazla şifre sıfırlama isteği geldi.',
+  }),
+  limitRequests({
+    name: 'forgot-password-email',
+    windowMinutes: 60,
+    limit: 3,
+    per: 'email',
+    message: 'Bu adres için çok fazla şifre sıfırlama isteği geldi.',
+  }),
+  async (req, res) => {
+    const { email } = forgotBody.parse(req.body);
+    await requestPasswordReset(email);
+    res.status(204).end();
+  },
+);
+
+/**
+ * E-postadaki bağlantı: yeni şifreyi kaydeder, diğer cihazlardaki oturumları kapatır ve bu cihazda
+ * oturum açar. Kod 256 bit rastgele, tahminle bulunamaz; sınır yine de kaba denemeleri keser.
+ */
+authRouter.post(
+  '/reset-password',
+  limitRequests({ name: 'reset-password', windowMinutes: 15, limit: 10, countOnlyFailures: true }),
+  async (req, res) => {
+    const { token, password } = resetBody.parse(req.body);
+    const { user, sessionVersion } = await resetPassword(token, password);
+    await setSessionCookie(res, user.id, sessionVersion);
     res.json({ user });
   },
 );
@@ -132,6 +180,8 @@ authRouter.get('/me', async (req, res) => {
     res.json({ user: null });
     return;
   }
-  if (shouldRefresh(session.token)) await setSessionCookie(res, session.user.id);
+  if (shouldRefresh(session.token)) {
+    await setSessionCookie(res, session.user.id, session.token.version);
+  }
   res.json({ user: session.user });
 });
