@@ -4,7 +4,7 @@ import { createApp } from '../app.js';
 import { AppError } from '../lib/errors.js';
 import { sendEmail } from '../lib/mailer.js';
 import { db } from '../test/database.js';
-import { lastVerificationLink, sentEmails } from '../test/mail.js';
+import { lastResetLink, lastVerificationLink, sentEmails } from '../test/mail.js';
 import { signUp } from '../test/session.js';
 
 const app = createApp();
@@ -79,6 +79,16 @@ describe('POST /api/auth/verify-email', () => {
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('INVALID_TOKEN');
+  });
+
+  it('şifre sıfırlama kodu e-postayı doğrulamaz', async () => {
+    const { cookie } = await signUpUnverified();
+    await request(app).post('/api/auth/forgot-password').send({ email: EMAIL }).expect(204);
+
+    const res = await verify(lastResetLink(EMAIL).code);
+
+    expect(res.status).toBe(400);
+    expect((await me(cookie)).body.user.emailVerified).toBe(false);
   });
 
   it('süresi dolmuş ya da uydurma kodu kabul etmez', async () => {

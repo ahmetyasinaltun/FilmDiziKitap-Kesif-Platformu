@@ -22,6 +22,25 @@ export function toSessionUser({ emailVerifiedAt, ...user }: SessionUserRow): Ses
   return { ...user, emailVerified: emailVerifiedAt !== null };
 }
 
+/** Oturum açtıran sorgular bunu seçer: oturum sürümü cookie'ye yazılır, yanıta çıkmaz. */
+export const signInSelect = {
+  ...sessionUserSelect,
+  sessionVersion: true,
+} satisfies Prisma.UserSelect;
+
+/** Oturum açan kullanıcı ve cookie'deki bilete yazılacak oturum sürümü. */
+export interface SignIn {
+  user: SessionUser;
+  sessionVersion: number;
+}
+
+export function toSignIn({
+  sessionVersion,
+  ...row
+}: Prisma.UserGetPayload<{ select: typeof signInSelect }>): SignIn {
+  return { user: toSessionUser(row), sessionVersion };
+}
+
 export interface RegisterInput {
   username: string;
   email: string;
@@ -47,15 +66,15 @@ async function assertAvailable(username: string, email: string): Promise<void> {
 }
 
 /** `username` ve `email` küçük harfe çevrilmiş gelir (route'taki Zod şeması). */
-export async function registerUser(input: RegisterInput): Promise<SessionUser> {
+export async function registerUser(input: RegisterInput): Promise<SignIn> {
   await assertAvailable(input.username, input.email);
   const passwordHash = await hashPassword(input.password);
   try {
     const row = await prisma.user.create({
       data: { username: input.username, email: input.email, passwordHash },
-      select: sessionUserSelect,
+      select: signInSelect,
     });
-    return toSessionUser(row);
+    return toSignIn(row);
   } catch (error) {
     // Kontrol ile kayıt arasında aynı adı başka biri almış olabilir; veritabanının unique
     // kısıtı bunu yakalar (P2002). Hangi alan olduğunu bulmak için kontrol tekrarlanır.
@@ -71,10 +90,10 @@ export async function registerUser(input: RegisterInput): Promise<SessionUser> {
  * Kullanıcı yoksa da şifre yanlışsa da aynı mesaj ve aynı süre: dışarıdan hangi
  * hesapların kayıtlı olduğu anlaşılamaz.
  */
-export async function loginUser(identifier: string, password: string): Promise<SessionUser> {
+export async function loginUser(identifier: string, password: string): Promise<SignIn> {
   const row = await prisma.user.findUnique({
     where: identifier.includes('@') ? { email: identifier } : { username: identifier },
-    select: { ...sessionUserSelect, passwordHash: true },
+    select: { ...signInSelect, passwordHash: true },
   });
   // Önce şifre kontrolü: `!row` önce bakılsaydı kayıtsız hesapta karşılaştırma atlanırdı.
   const valid = await verifyPassword(password, row?.passwordHash ?? null);
@@ -82,7 +101,7 @@ export async function loginUser(identifier: string, password: string): Promise<S
     throw new AppError(401, 'INVALID_CREDENTIALS', 'Kullanıcı adı, e-posta veya şifre hatalı.');
   }
   const { passwordHash, ...user } = row;
-  return toSessionUser(user);
+  return toSignIn(user);
 }
 
 export interface Session {
@@ -90,15 +109,19 @@ export interface Session {
   token: SessionToken;
 }
 
-/** Cookie'deki oturumu ve kullanıcıyı döner. Bilet geçersizse ya da hesap silinmişse `null`. */
+/**
+ * Cookie'deki oturumu ve kullanıcıyı döner. Bilet geçersizse, hesap silinmişse ya da bilet
+ * şifre değişmeden önce verilmişse (oturum sürümü eski) `null`.
+ */
 export async function getSession(req: Request): Promise<Session | null> {
   const token = await readSessionToken(req);
   if (!token) return null;
   const row = await prisma.user.findUnique({
     where: { id: token.userId },
-    select: sessionUserSelect,
+    select: signInSelect,
   });
-  return row ? { user: toSessionUser(row), token } : null;
+  if (!row || row.sessionVersion !== token.version) return null;
+  return { user: toSignIn(row).user, token };
 }
 
 /** Giriş gerektiren uçlar için: kullanıcı yoksa 401 fırlatır. */

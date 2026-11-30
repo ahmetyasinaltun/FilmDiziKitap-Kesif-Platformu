@@ -55,6 +55,37 @@ export function useResendVerification() {
   });
 }
 
+/** "Şifremi unuttum": adres kayıtlı olsun olmasın sunucu aynı yanıtı verir (204). */
+export function useForgotPassword() {
+  return useMutation({
+    mutationFn: (email: string) =>
+      apiFetch<null>('/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      }),
+  });
+}
+
+/**
+ * E-postadaki bağlantıyla yeni şifreyi kaydeder; sunucu bu cihazda oturum açar. Bağlantı başka bir
+ * hesap açıkken de açılabilir: önceki hesabın kütüphane verisi önbellekten silinir.
+ */
+export function useResetPassword() {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: (body: { token: string; password: string }) =>
+      apiFetch<SessionResponse>('/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    onSuccess: (data) => {
+      client.setQueryData(SESSION_KEY, data);
+      client.removeQueries({ queryKey: ['library'] });
+    },
+  });
+}
+
 export function useLogout() {
   const client = useQueryClient();
 

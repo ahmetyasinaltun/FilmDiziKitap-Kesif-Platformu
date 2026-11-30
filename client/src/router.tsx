@@ -4,6 +4,7 @@ import { AuthPage } from './pages/AuthPage';
 import { BookPage } from './pages/BookPage';
 import { BooksPage } from './pages/BooksPage';
 import { DiscoverPage } from './pages/DiscoverPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { AboutPage } from './pages/AboutPage';
 import { AuthorPage } from './pages/AuthorPage';
 import { HomePage } from './pages/HomePage';
@@ -11,6 +12,7 @@ import { LibraryPage } from './pages/LibraryPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { PersonPage } from './pages/PersonPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { SearchPage } from './pages/SearchPage';
 import { TitlePage } from './pages/TitlePage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
@@ -36,6 +38,8 @@ export const router = createBrowserRouter([
       { path: '/kayit', element: <AuthPage mode="register" /> },
       { path: '/kutuphane', element: <LibraryPage /> },
       { path: '/eposta-dogrula', element: <VerifyEmailPage /> },
+      { path: '/sifremi-unuttum', element: <ForgotPasswordPage /> },
+      { path: '/sifre-sifirla', element: <ResetPasswordPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

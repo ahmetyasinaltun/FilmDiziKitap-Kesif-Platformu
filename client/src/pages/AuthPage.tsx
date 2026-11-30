@@ -1,7 +1,7 @@
 import { Navigate, useSearchParams } from 'react-router';
+import { AccountLayout } from '../features/auth/AccountLayout';
 import { AuthForm } from '../features/auth/AuthForm';
 import { useSession } from '../features/auth/use-auth';
-import { pageTitle } from '../lib/brand';
 import { safeNextPath } from '../lib/safe-path';
 
 const COPY = {
@@ -28,11 +28,8 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   }
 
   return (
-    <div className="page-gutter mx-auto w-full max-w-md pt-6 sm:pt-14">
-      <title>{pageTitle(title)}</title>
-      <h1 className="font-display text-[2.5rem] leading-tight sm:text-[3.5rem]">{title}</h1>
-      <p className="mt-2 text-lg text-light-dim">{lead}</p>
+    <AccountLayout title={title} lead={lead} focusTitle={false}>
       <AuthForm mode={mode} />
-    </div>
+    </AccountLayout>
   );
 }

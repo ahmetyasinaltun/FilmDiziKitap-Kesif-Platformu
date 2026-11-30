@@ -1,9 +1,10 @@
-import { useEffect, useRef, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { filmButton } from '../../components/button-styles';
 import { TextField } from '../../components/TextField';
-import { ApiError } from '../../lib/api';
+import { accountTextLink } from './AccountLayout';
 import { useAuthForm } from './use-auth';
+import { useFormErrors } from './use-form-errors';
 
 type Mode = 'login' | 'register';
 
@@ -55,16 +56,14 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const auth = useAuthForm(mode === 'login' ? 'login' : 'register');
   const [params] = useSearchParams();
   const formRef = useRef<HTMLFormElement>(null);
-
-  const fieldErrors = auth.error instanceof ApiError ? auth.error.fields : undefined;
-  const hasFieldError = form.fields.some((field) => fieldErrors?.[field.name]?.[0]);
-  const generalError = auth.error && !hasFieldError ? auth.error.message : null;
-
-  // Hatalı alana odaklan: klavye ve ekran okuyucu kullanan kişi sorunu hemen bulsun.
-  useEffect(() => {
-    if (!auth.isError) return;
-    formRef.current?.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus();
-  }, [auth.isError]);
+  const { fieldError, general } = useFormErrors(
+    formRef,
+    auth.error,
+    form.fields.map((field) => field.name),
+  );
+  // Girişte e-posta yazıldıysa "Şifremi unuttum" onu bir sonraki sayfaya taşır.
+  const [identifier, setIdentifier] = useState('');
+  const typedEmail = identifier.includes('@') ? identifier.trim() : '';
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -79,25 +78,41 @@ export function AuthForm({ mode }: { mode: Mode }) {
         ref={formRef}
         noValidate
         onSubmit={onSubmit}
-        onChange={() => {
+        onChange={(event) => {
+          const input = event.target;
+          if (input instanceof HTMLInputElement && input.name === 'identifier') {
+            setIdentifier(input.value);
+          }
           if (auth.isError) auth.reset();
         }}
         className="mt-8 space-y-6"
       >
         {form.fields.map((field) => (
-          <TextField
-            key={field.name}
-            required
-            autoCapitalize="none"
-            spellCheck={false}
-            {...field}
-            error={fieldErrors?.[field.name]?.[0]}
-          />
+          <div key={field.name}>
+            <TextField
+              required
+              autoCapitalize="none"
+              spellCheck={false}
+              {...field}
+              error={fieldError(field.name)}
+            />
+            {mode === 'login' && field.name === 'password' && (
+              <div className="flex justify-end">
+                <Link
+                  to="/sifremi-unuttum"
+                  state={typedEmail ? { email: typedEmail } : undefined}
+                  className={`${accountTextLink} text-light-dim`}
+                >
+                  Şifremi unuttum
+                </Link>
+              </div>
+            )}
+          </div>
         ))}
 
-        {generalError && (
+        {general && (
           <p role="alert" className="text-alert">
-            {generalError}
+            {general}
           </p>
         )}
 
